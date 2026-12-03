@@ -1,8 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, bracketConfigSchema, bracketStateSchema, resolveBracket, type BracketConfig, type BracketState, type SeriesScore } from "@/lib/bracket-contract";
-import { eventIdSchema, type EventId } from "@/lib/community-contract";
+import { applyBracketScore, bracketConfigSchema, bracketStateSchema, resolveBracket, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
+import { eventIdSchema, valorantEventId, type EventId } from "@/lib/community-contract";
+import type { z } from "zod";
 
 export const bracketTables = [
   `CREATE TABLE IF NOT EXISTS event_brackets (id CHAR(24) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, event_id VARCHAR(64) NOT NULL,
@@ -42,7 +43,7 @@ export async function publicBracket(id: string): Promise<PublicBracket | null> {
 export async function listBrackets(guildId: string) {
   await ensureTables();
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE guild_id = ? ORDER BY created_at DESC LIMIT 100", [guildId]);
-  return { brackets: rows.map((row) => { const value = project(row); return { id: value.id, eventId: value.eventId, name: value.state.name, format: value.state.format, entrants: value.state.entrants.length, enabled: value.enabled, revision: value.revision, updatedAt: value.updatedAt, champion: value.champion }; }) };
+  return { brackets: rows.map((row) => { const value = project(row); const entrants = value.state.acceptingTeams === undefined ? value.state.entrants : value.state.entrants.filter(Boolean); return { id: value.id, eventId: value.eventId, name: value.state.name, format: value.state.format, entrants: entrants.length, enabled: value.enabled, revision: value.revision, updatedAt: value.updatedAt, champion: value.champion }; }) };
 }
 export async function bracketDetail(guildId: string, id: string) {
   await ensureTables();
@@ -54,6 +55,40 @@ export async function bracketDetail(guildId: string, id: string) {
 type Actor = { guildId: string; actorId: string; actorName: string };
 async function audit(c: PoolConnection, id: string, actor: Actor, operation: string, before: unknown, after: unknown) {
   await c.execute("INSERT INTO event_bracket_audit (bracket_id, actor_id, actor_name, operation, old_state, new_state) VALUES (?, ?, ?, ?, ?, ?)", [id, actor.actorId, actor.actorName, operation, before ? JSON.stringify(before) : null, JSON.stringify(after)]);
+}
+
+export async function appendTournamentEntrant(c: PoolConnection, currentId: string | null, teamName: string, actor: Actor) {
+  if (!currentId) {
+    const id = randomBytes(12).toString("hex");
+    const state: BracketState = { name: "Xenon x PPP Valorant 5v5", format: "single", entrants: [teamName, ""],
+      roundBestOf: 1, finalBestOf: 3, scores: {}, acceptingTeams: true };
+    await c.execute("INSERT INTO event_brackets (id, guild_id, event_id, request_id, revision, state, published, updated_by_discord_id, updated_by_name) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
+      [id, actor.guildId, valorantEventId, randomUUID(), randomUUID(), JSON.stringify(state), actor.actorId, actor.actorName]);
+    await audit(c, id, actor, "teams_bracket_created", null, { enabled: false });
+    return id;
+  }
+  const [rows] = await c.execute<RowDataPacket[]>("SELECT state, published FROM event_brackets WHERE id = ? AND guild_id = ? AND event_id = ? FOR UPDATE", [currentId, actor.guildId, valorantEventId]);
+  if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
+  const state = bracketStateSchema.parse(decode(rows[0].state));
+  if (!state.acceptingTeams || Number(rows[0].published)) fail("Team registration is currently closed.");
+  const entrants = [...state.entrants.filter(Boolean), teamName];
+  await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
+    [JSON.stringify({ ...state, entrants }), randomUUID(), actor.actorId, actor.actorName, currentId]);
+  await audit(c, currentId, actor, "team_registered", null, { teamName });
+  return currentId;
+}
+
+export async function changeTournamentIntake(c: PoolConnection, id: string, open: boolean, actor: Actor) {
+  const [rows] = await c.execute<RowDataPacket[]>("SELECT state, published FROM event_brackets WHERE id = ? AND guild_id = ? AND event_id = ? FOR UPDATE", [id, actor.guildId, valorantEventId]);
+  if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
+  const state = bracketStateSchema.parse(decode(rows[0].state));
+  if (state.acceptingTeams === undefined) fail("This bracket is not linked to team signup.", 503);
+  if (open && (Object.keys(state.scores).length || Number(rows[0].published))) {
+    fail("Disable the viewing link and clear recorded results before reopening team signup.");
+  }
+  await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
+    [JSON.stringify({ ...state, acceptingTeams: open }), randomUUID(), actor.actorId, actor.actorName, id]);
+  await audit(c, id, actor, "team_intake_changed", { open: state.acceptingTeams }, { open });
 }
 export async function createBracket(input: Actor & { eventId: EventId; requestId: string; config: BracketConfig }) {
   await ensureTables(); const config = bracketConfigSchema.parse(input.config), c = await getDbPool().getConnection();
@@ -75,6 +110,7 @@ export async function createBracket(input: Actor & { eventId: EventId; requestId
 }
 type Change = Actor & { id: string; revision: string } & (
   { action: "configure"; config: BracketConfig; confirmReset: boolean } | { action: "score"; matchId: string; score: SeriesScore; confirmReset: boolean }
+  | { action: "tournament-configure"; config: z.infer<typeof tournamentSetupSchema>; confirmReset: boolean }
   | { action: "sharing"; enabled: boolean } | { action: "reset"; confirmed: true });
 export async function changeBracket(input: Change) {
   await ensureTables(); const c = await getDbPool().getConnection();
@@ -85,12 +121,17 @@ export async function changeBracket(input: Change) {
     const before = project(rows[0]);
     if (before.revision !== input.revision) fail("This bracket changed in another editor. Reload it before saving.");
     let state: BracketState = before.state, enabled = before.enabled;
-    if (input.action === "configure") {
-      const config = bracketConfigSchema.parse(input.config);
+    const managed = state.acceptingTeams !== undefined;
+    if (state.acceptingTeams && (input.action === "score" || input.action === "reset" || (input.action === "sharing" && input.enabled))) {
+      fail("Close team signup before recording scores or enabling the viewing link.");
+    }
+    if (input.action === "configure" || input.action === "tournament-configure") {
+      if (managed !== (input.action === "tournament-configure")) fail("Use the bracket's own setup controls.");
+      const config = input.action === "tournament-configure" ? { ...input.config, entrants: state.entrants } : bracketConfigSchema.parse(input.config);
       const structure = (value: BracketConfig) => JSON.stringify([value.format, value.entrants, value.roundBestOf, value.finalBestOf]);
       if (structure(state) !== structure(config)) {
         if (Object.keys(state.scores).length && !input.confirmReset) fail("Changing entrants, structure or series lengths clears recorded results. Confirm the reset before saving.");
-        state = bracketStateSchema.parse({ ...config, scores: {} });
+        state = bracketStateSchema.parse({ ...state, ...config, scores: {} });
       } else state = { ...state, name: config.name };
     } else if (input.action === "score") {
       const result = applyBracketScore(state, input.matchId, input.score);

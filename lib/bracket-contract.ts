@@ -2,18 +2,21 @@ import { z } from "zod";
 export const bracketId = z.string().regex(/^[a-f0-9]{24}$/);
 const text = (max: number) => z.string().trim().max(max).refine((value) => !/[\x00-\x1f\x7f]/.test(value));
 export const bracketFormats = ["single", "double", "rsc-six"] as const;
-export const bracketConfigSchema = z.object({ name: text(100).min(1), format: z.enum(bracketFormats),
-  entrants: z.array(text(80)).min(2).max(32), roundBestOf: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7), z.literal(9)]),
-  finalBestOf: z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7), z.literal(9)]) }).strict().superRefine((value, ctx) => {
+const bestOf = z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7), z.literal(9)]);
+const bracketSetup = z.object({ name: text(100).min(1), format: z.enum(bracketFormats), roundBestOf: bestOf, finalBestOf: bestOf }).strict();
+export const tournamentSetupSchema = bracketSetup.extend({ format: z.enum(["single", "double"]) });
+const baseConfig = bracketSetup.extend({ entrants: z.array(text(80)).min(2) });
+function validateEntrants(value: z.infer<typeof baseConfig>, ctx: z.RefinementCtx) {
   const names = value.entrants.filter(Boolean).map((name) => name.normalize("NFKC").toLowerCase());
   if (new Set(names).size !== names.length) ctx.addIssue({ code: "custom", message: "Use a different name for each entrant.", path: ["entrants"] });
   if (value.format === "rsc-six" && value.entrants.length !== 6) ctx.addIssue({ code: "custom", message: "The RSC playoff format needs six seeds.", path: ["entrants"] });
-});
+}
+export const bracketConfigSchema = baseConfig.extend({ entrants: z.array(text(80)).min(2).max(32) }).superRefine(validateEntrants);
 export type BracketConfig = z.infer<typeof bracketConfigSchema>;
 export const matchId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export const seriesScoreSchema = z.object({ a: z.number().int().min(0).max(5).nullable(), b: z.number().int().min(0).max(5).nullable() }).strict();
 export type SeriesScore = z.infer<typeof seriesScoreSchema>;
-export type BracketState = BracketConfig & { scores: Record<string, SeriesScore> };
+export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; acceptingTeams?: boolean };
 type Source = { seed: number } | { winner: string } | { loser: string };
 export type MatchDefinition = { id: string; label: string; lane: "upper" | "lower" | "final"; round: number; number: number; bestOf: number; a: Source; b: Source; reset?: true };
 export type Entrant = { id: string; seed: number; name: string };
@@ -108,10 +111,19 @@ export function resolveBracket(state: BracketState) {
   const champion = state.format === "single" ? matches.at(-1)!.winner : gf?.complete ? (gf.winner?.id === gf.teamA?.id ? gf.winner : reset?.winner || null) : null;
   return { matches, champion };
 }
-export const bracketStateSchema = bracketConfigSchema.safeExtend({ scores: z.record(matchId, seriesScoreSchema).default({}) }).superRefine((state, ctx) => {
+export const bracketStateSchema = baseConfig.extend({
+  scores: z.record(matchId, seriesScoreSchema).default({}), acceptingTeams: z.boolean().optional(),
+}).superRefine((state, ctx) => {
+  validateEntrants(state, ctx);
+  if (state.acceptingTeams === undefined ? state.entrants.length > 32 : state.format === "rsc-six") {
+    ctx.addIssue({ code: "custom", message: "Invalid bracket format or seed count.", path: ["entrants"] });
+  }
+  if (Object.keys(state.scores).length === 0) return;
+  if (state.acceptingTeams) ctx.addIssue({ code: "custom", message: "Close team signup before recording results.", path: ["scores"] });
   const { matches } = resolveBracket(state);
+  const matchesById = new Map(matches.map((match) => [match.id, match]));
   for (const [id, score] of Object.entries(state.scores)) {
-    const match = matches.find((item) => item.id === id), need = match ? Math.ceil(match.bestOf / 2) : 0;
+    const match = matchesById.get(id), need = match ? Math.ceil(match.bestOf / 2) : 0;
     if (!match?.needed || !match.ready || match.autoAdvance || (score.a !== null && score.a > need) || (score.b !== null && score.b > need) || (score.a === need && score.b === need)) {
       ctx.addIssue({ code: "custom", message: "Scores require a ready match and a valid series result.", path: ["scores", id] });
     }

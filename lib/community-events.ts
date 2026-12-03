@@ -30,7 +30,7 @@ export async function publicCommunityEvent(id: EventId, includeResults = true): 
   }
 }
 export const publicCommunityEvents = () => Promise.all(eventIds.map((id) => publicCommunityEvent(id, false)));
-async function transaction<T>(id: EventId, operation: (connection: PoolConnection, event: { settings: EventSettings; revision: string }) => Promise<T>) {
+export async function communityEventTransaction<T>(id: EventId, operation: (connection: PoolConnection, event: { settings: EventSettings; revision: string }) => Promise<T>) {
   const connection = await getDbPool().getConnection();
   try {
     await connection.beginTransaction();
@@ -41,12 +41,14 @@ async function transaction<T>(id: EventId, operation: (connection: PoolConnectio
     await connection.commit(); return result;
   } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
 }
-async function rateLimit(connection: PoolConnection, action: string, networkHash: string, maximum: number) {
+export async function communityRateLimit(connection: PoolConnection, action: string, networkHash: string, maximum: number) {
   const hour = Math.floor(Date.now() / 3600000), bucket = communityHash(`rate:${action}:${hour}:${networkHash}`);
   await connection.execute("INSERT INTO community_rate_limits (bucket, hits, expires_at) VALUES (?, 1, DATE_ADD(NOW(), INTERVAL 2 HOUR)) ON DUPLICATE KEY UPDATE hits = hits + 1", [bucket]);
   const [rows] = await connection.execute<RowDataPacket[]>("SELECT hits FROM community_rate_limits WHERE bucket = ?", [bucket]);
   if (Number(rows[0]?.hits) > maximum) communityError("Too many submissions from this network. Please try again later.", 429);
 }
+const transaction = communityEventTransaction;
+const rateLimit = communityRateLimit;
 export async function recordedVote(voterHash: string) {
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT choice FROM community_poll_votes WHERE event_id = ? AND voter_hash = ?", [valorantEventId, voterHash]);
   return (rows[0]?.choice || null) as PollChoice | null;

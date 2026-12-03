@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { pollChoices, type PublicEvent } from "@/lib/community-contract";
+import { valorantTeamSignupPath } from "@/lib/valorant-team-contract";
 
 export function ValorantEventActions({ event, showResults = false }: { event: PublicEvent; showResults?: boolean }) {
   const active = event.available && !["closed", "complete"].includes(event.settings.status);
@@ -28,8 +29,9 @@ export function ValorantEventActions({ event, showResults = false }: { event: Pu
         </dl>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        {voting ? <Button href="/events/valorant/vote">Vote Now</Button> : null}
-        {registration ? <Button href="/events/valorant/pre-show" variant={voting ? "secondary" : "primary"}>Register Interest</Button> : null}
+        <Button href={valorantTeamSignupPath}>5v5 team signup</Button>
+        {voting ? <Button href="/events/valorant/vote" variant="secondary">Vote Now</Button> : null}
+        {registration ? <Button href="/events/valorant/pre-show" variant="secondary">Register Interest</Button> : null}
         <Link href="/events/valorant" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">Event details</Link>
       </div>
     </div>

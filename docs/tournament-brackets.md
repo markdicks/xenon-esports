@@ -24,7 +24,13 @@ Every save checks the last loaded revision, so one staff member cannot silently 
 
 ## Database and deployment
 
-Deploy the website before the bot. `sql/015_event_brackets.sql` creates `event_brackets` and `event_bracket_audit` in the existing website database. Staff API access also creates missing tables automatically if the existing database user has CREATE permission. Otherwise run this migration once using Hostinger's database tools. Public viewing never creates tables. Existing tables and event settings are not rewritten.
+### Valorant 5v5 team signup
+
+Apply `sql/016_valorant_teams.sql` after 011 and 015. It enables the Valorant team intake and preserves its state on reruns. Deploy the bot membership lookup before the website exposes team signup. Use the existing matching `WEBSITE_BOT_TOKEN`, the bot's `DISCORD_GUILD_ID`, the website's `DISCORD_BOT_URL`, and the trusted community form proxy settings. The public route is `/events/valorant/signup`. It takes its date from the existing Valorant event and displays the time as to be announced.
+
+In **Community events → Brackets → Valorant team signups**, event staff can find confirmed teams, the five Riot IDs, the captain's Discord identity and any broadcast logo. The first verified signup creates the linked staff bracket. Teams seed in registration order, even after 32 entries. The default is single elimination, best of one in early rounds and best of three in the final. Staff can change the format and series lengths in the linked bracket. Close team signup before scoring or enabling the unlisted viewer. Riot IDs are self-reported, and the Discord check confirms the submitted account's current server membership.
+
+For initial bracket setup, `sql/015_event_brackets.sql` creates `event_brackets` and `event_bracket_audit` in the existing website database. Staff API access also creates missing tables automatically if the existing database user has CREATE permission. Otherwise run this migration once using Hostinger's database tools. Public viewing never creates tables. Existing tables and event settings are not rewritten.
 
 Changes and their old/new state are committed in the same transaction as their audit entry. Audit records include the Discord actor ID and server nickname. API failures expose safe messages and diagnostic codes, not driver errors or secrets.
 

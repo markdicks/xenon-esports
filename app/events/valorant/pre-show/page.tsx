@@ -13,7 +13,7 @@ export default async function PreShowPage() {
   return <main className="xenon-shell collab-event min-h-screen"><Navbar /><section className="px-5 py-12 sm:px-8 sm:py-20"><div className="mx-auto max-w-3xl"><Link href="/events/valorant" className="text-sm font-bold text-ion hover:underline">Xenon x PPP / Valorant event</Link>
     <p className="mt-9 font-display text-xs font-bold uppercase text-ion">Xenon x Powerpuff Potatoes / December community event</p><h1 className="mt-4 font-display text-4xl font-black leading-tight text-white sm:text-6xl">Valorant 1v1 Pre-Show.</h1>
     <p className="mt-5 text-lg leading-8 text-steel">Before the main event begins, we&apos;re giving six selected players the opportunity to take part in an exclusive 1v1 showcase. Register your interest for a chance to be selected.</p>
-    <p className="mt-5 leading-7 text-steel"><strong className="text-white">Only 6 players will be accepted.</strong> This is separate from the main tournament format vote. Submitting interest does not guarantee selection. Dates, format, match order and rules are still being decided.</p>
+    <p className="mt-5 leading-7 text-steel"><strong className="text-white">Only 6 players will be accepted.</strong> To enter the main event, <Link href="/events/valorant/signup" className="font-bold text-ion hover:underline">register a team for the 5v5 tournament</Link>. Submitting pre-show interest does not guarantee selection.</p>
     <PreShowForm initial={event} />
     <EventCollaborators eventId={event.id} />
   </div></section><Footer /></main>;

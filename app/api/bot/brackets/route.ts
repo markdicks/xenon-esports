@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { authorizeBot, meetingJson, readMeetingJson } from "@/lib/meeting-api";
 import { botStorageFailure } from "@/lib/bot-api-errors";
-import { bracketConfigSchema, bracketId, matchId, seriesScoreSchema } from "@/lib/bracket-contract";
+import { bracketConfigSchema, bracketId, matchId, seriesScoreSchema, tournamentSetupSchema } from "@/lib/bracket-contract";
 import { eventIdSchema } from "@/lib/community-contract";
 import { bracketDetail, changeBracket, createBracket, listBrackets } from "@/lib/brackets";
+import { listValorantTeams, setValorantTeamIntake, valorantTeamDetail } from "@/lib/valorant-teams";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function json(body: unknown, status = 200) { const r = meetingJson(body, status); r.headers.set("X-Xenon-Brackets", "1"); return r; }
@@ -14,6 +15,10 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...actor, action: z.literal("detail"), id: bracketId }).strict(),
   z.object({ ...actor, action: z.literal("create"), eventId: eventIdSchema, requestId: z.string().uuid(), config: bracketConfigSchema }).strict(),
   z.object({ ...target, action: z.literal("configure"), config: bracketConfigSchema, confirmReset: z.boolean().default(false) }).strict(),
+  z.object({ ...target, action: z.literal("tournament-configure"), config: tournamentSetupSchema, confirmReset: z.boolean().default(false) }).strict(),
+  z.object({ ...actor, action: z.literal("teams"), after: z.number().int().positive().safe().nullable().default(null) }).strict(),
+  z.object({ ...actor, action: z.literal("team"), reference: z.string().regex(/^XEN-VAL-[A-F0-9]{12}$/) }).strict(),
+  z.object({ ...actor, action: z.literal("team-intake"), open: z.boolean() }).strict(),
   z.object({ ...target, action: z.literal("score"), matchId, score: seriesScoreSchema, confirmReset: z.boolean().default(false) }).strict(),
   z.object({ ...target, action: z.literal("sharing"), enabled: z.boolean() }).strict(),
   z.object({ ...target, action: z.literal("reset"), confirmed: z.literal(true) }).strict(),
@@ -27,11 +32,14 @@ export async function POST(request: Request) {
     if (v.action === "list") return json(await listBrackets(v.guildId));
     if (v.action === "detail") return json(await bracketDetail(v.guildId, v.id));
     if (v.action === "create") return json(await createBracket(v), 201);
+    if (v.action === "teams") return json(await listValorantTeams(v.guildId, v.after));
+    if (v.action === "team") return json(await valorantTeamDetail(v.guildId, v.reference));
+    if (v.action === "team-intake") return json(await setValorantTeamIntake(v, v.open));
     return json(await changeBracket(v));
   } catch (error) {
     const e = error as { status?: number; message?: string };
     if (e.status && [400, 403, 404, 409].includes(e.status)) return json({ error: e.message }, e.status);
-    const failure = botStorageFailure(error, "brackets", ["list", "detail"].includes(v.action) ? "read" : "save", request);
+    const failure = botStorageFailure(error, "brackets", ["list", "detail", "teams", "team"].includes(v.action) ? "read" : "save", request);
     console.error("Bracket storage unavailable", failure.diagnostic); return json(failure.body, 503);
   }
 }

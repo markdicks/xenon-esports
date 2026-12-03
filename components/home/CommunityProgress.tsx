@@ -31,7 +31,7 @@ export async function CommunityProgress() {
             <div className="grid gap-5 lg:grid-cols-2 lg:items-end">
               <div>
                 <h3 className="font-display text-xl font-black text-white">December Valorant · Xenon x PPP</h3>
-                <p className="mt-2 text-sm leading-6 text-steel">Choose between 2v2 Skirmish and standard 5v5 in the format poll. A separate 1v1 pre-show has six places.</p>
+                <p className="mt-2 text-sm leading-6 text-steel">Register a team of five for the main tournament. A separate 1v1 pre-show has six places.</p>
               </div>
               <ValorantEventActions event={valorant} />
             </div>
