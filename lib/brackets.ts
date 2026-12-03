@@ -28,6 +28,7 @@ async function ensureTables() {
   })().catch((error) => { initialization = undefined; throw error; });
   await initialization;
 }
+export { ensureTables as ensureBracketTables };
 function project(row: RowDataPacket) {
   const state = bracketStateSchema.parse(decode(row.state));
   return { id: String(row.id), eventId: eventIdSchema.parse(row.event_id), revision: String(row.revision), state,

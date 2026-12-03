@@ -77,3 +77,33 @@ test("a managed tournament can pass 32 teams without relaxing standalone bracket
   assert.equal(brackets.bracketConfigSchema.safeParse(draft).success, false);
   assert.equal(brackets.bracketStateSchema.safeParse({ ...state, scores: { u1m1: { a: 1, b: 0 } } }).success, false);
 });
+
+test("a push-only deployment applies the bundled migration once and leaves an existing intake alone", async () => {
+  for (const existing of [false, true]) {
+    let checks = 0;
+    let bracketChecks = 0;
+    const writes = [];
+    const { ensureValorantTeamIntake } = load("lib/valorant-team-storage.ts", {
+      "@/lib/brackets": { ensureBracketTables: async () => { bracketChecks++; } },
+      "@/lib/db": { getDbPool: () => ({
+        async execute() {
+          checks++;
+          if (existing) return [[{ event_id: "valorant-december-2026" }]];
+          throw Object.assign(new Error("Table missing"), { code: "ER_NO_SUCH_TABLE" });
+        },
+        async query(sql) { writes.push(sql.trim()); },
+      }) },
+    });
+    await Promise.all([ensureValorantTeamIntake(), ensureValorantTeamIntake()]);
+    assert.equal(checks, 1);
+    if (existing) {
+      assert.deepEqual(writes, []);
+      assert.equal(bracketChecks, 0);
+    } else {
+      assert.equal(bracketChecks, 1);
+      assert.equal(writes.length, 4);
+      assert.ok(writes.slice(0, 3).every((query) => query.startsWith("CREATE TABLE IF NOT EXISTS")));
+      assert.match(writes[3], /^INSERT IGNORE INTO valorant_team_intake/);
+    }
+  }
+});

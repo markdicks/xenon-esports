@@ -8,6 +8,7 @@ import { communityError, communityHash } from "@/lib/community-security";
 import { getDbPool } from "@/lib/db";
 import { captainVerifierConfigured } from "@/lib/valorant-captain";
 import { normalizeTeamIdentity, teamLogoMaxBytes, type ValorantTeamInput, type VerifiedCaptain } from "@/lib/valorant-team-contract";
+import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
 
 type Intake = RowDataPacket & { signup_open: number; bracket_id: string | null };
 type SignupIdentity = { voterHash: string; networkHash: string };
@@ -15,8 +16,9 @@ type StaffActor = { guildId: string; actorId: string; actorName: string };
 const closedEvent = (status: string) => status === "closed" || status === "complete";
 
 export async function publicTeamSignupStatus() {
-  if (!captainVerifierConfigured()) return { available: false, open: false };
   try {
+    await ensureValorantTeamIntake();
+    if (!captainVerifierConfigured()) return { available: false, open: false };
     const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT i.signup_open, JSON_UNQUOTE(JSON_EXTRACT(e.settings, '$.status')) AS event_status
       FROM valorant_team_intake i JOIN community_events e ON e.id = i.event_id WHERE i.event_id = ?`, [valorantEventId]);
     if (rows[0]) return { available: true, open: Boolean(rows[0].signup_open) && !closedEvent(rows[0].event_status) };
@@ -45,6 +47,7 @@ async function existingSignup(db: Pick<PoolConnection, "execute">, requestId: st
 }
 
 export async function prepareTeamSignup(input: ValorantTeamInput, payloadHash: string, identity: SignupIdentity) {
+  await ensureValorantTeamIntake();
   return communityEventTransaction(valorantEventId, async (c, event) => {
     const current = await intake(c);
     const existing = await existingSignup(c, input.requestId, payloadHash, identity.voterHash);
@@ -104,6 +107,7 @@ export async function registerValorantTeam(input: ValorantTeamInput, captain: Ve
 }
 
 export async function listValorantTeams(guildId: string, after: number | null) {
+  await ensureValorantTeamIntake();
   const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT i.signup_open, i.bracket_id, b.guild_id,
       JSON_UNQUOTE(JSON_EXTRACT(e.settings, '$.status')) AS event_status
     FROM valorant_team_intake i JOIN community_events e ON e.id = i.event_id
@@ -136,6 +140,7 @@ export async function valorantTeamDetail(guildId: string, reference: string) {
 }
 
 export async function setValorantTeamIntake(actor: StaffActor, open: boolean) {
+  await ensureValorantTeamIntake();
   return communityEventTransaction(valorantEventId, async (c, event) => {
     const current = await intake(c);
     if (open && closedEvent(event.settings.status)) communityError("Reopen the Valorant event before reopening team signup.");
