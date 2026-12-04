@@ -19,12 +19,27 @@ test("a Tracker profile and a typed Riot ID resolve to the same player, and rost
   assert.equal(parsed.players[0].trackerUrl, "https://tracker.gg/valorant/profile/riot/First%20Player%23TEST/overview");
   assert.equal(parsed.captainDiscord, "captain.test");
   assert.equal(contract.teamSignupSchema.safeParse({ ...input, captainIndex: 5 }).success, false);
-  assert.equal(contract.teamSignupSchema.safeParse({ ...input, players: input.players.slice(1) }).success, false);
+  assert.equal(contract.teamSignupSchema.safeParse({ ...input, players: [] }).success, false);
   input.players[4] = "first player#test";
   assert.match(contract.teamSignupSchema.safeParse(input).error.issues[0].message, /different Riot ID/);
   for (const value of ["https://tracker.gg.evil.example/valorant/profile/riot/First%23TEST", "https://tracker.gg/valorant/profile/riot/First%23TEST/stats", "First#"]) {
     assert.equal(contract.teamPlayerSchema.safeParse(value).success, false);
   }
+});
+
+test("solo and partial rosters are valid, while a substitute cannot count as a starter or appear twice", () => {
+  const input = entry();
+  const solo = contract.teamSignupSchema.parse({ ...input, entryType: "solo", teamName: "", players: ["SoloPlayer#XEN"], captainIndex: 0 });
+  assert.equal(contract.valorantRosterSummary(solo).seeded, false);
+  assert.equal(contract.teamSignupSchema.safeParse({ ...input, entryType: "solo" }).success, false);
+  const partial = contract.teamSignupSchema.parse({ ...input, players: input.players.slice(0, 3), substitute: "BenchPlayer#XEN" });
+  assert.deepEqual(contract.valorantRosterSummary(partial), { entryType: "team", starterCount: 3, seeded: false, hasSubstitute: true });
+  assert.equal(contract.teamSignupSchema.safeParse({ ...input, players: input.players.slice(0, 2) }).success, false);
+  assert.equal(contract.teamSignupSchema.safeParse({ ...input, players: [...input.players, "BenchPlayer#XEN"] }).success, false);
+  assert.match(contract.teamSignupSchema.safeParse({ ...input, substitute: "playerthree#333" }).error.issues[0].message, /different Riot ID/);
+  const full = contract.teamSignupSchema.parse({ ...input, substitute: "BenchPlayer#XEN" });
+  assert.deepEqual(contract.valorantRosterSummary(full), { entryType: "team", starterCount: 5, seeded: true, hasSubstitute: true });
+  assert.deepEqual(contract.decodeValorantRoster(JSON.stringify(full.players)), { entryType: "team", players: full.players, substitute: null });
 });
 
 test("public signup requires Discord membership and gives an invite for a confirmed missing member", async () => {

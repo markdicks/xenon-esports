@@ -6,6 +6,7 @@ export function valorantTournamentDate(startsAt: string | null) {
 }
 export const teamLogoMaxBytes = 512 * 1024;
 export const teamLogoTypes = ["image/png", "image/jpeg", "image/webp"] as const;
+export const valorantStarters = 5;
 export const discordId = z.string().regex(/^\d{17,20}$/);
 export const captainDiscordSchema = z.string().trim().max(32).transform((value) => {
   return value.replace(/^<@!?(\d{17,20})>$/, "$1").replace(/^@/, "").toLowerCase();
@@ -38,9 +39,11 @@ export const teamPlayerSchema = z.string().trim().max(400).transform((value, con
 });
 
 export const teamSignupSchema = z.object({
-  teamName: z.string().trim().min(1, "Enter a team name.").max(80).regex(new RegExp(String.raw`^[^\p{C}]+$`, "u")),
-  players: z.array(teamPlayerSchema).length(5, "Enter all five players."),
-  captainIndex: z.number().int().min(0).max(4),
+  entryType: z.enum(["solo", "team"]).default("team"),
+  teamName: z.string().trim().max(80).regex(new RegExp(String.raw`^[^\p{C}]*$`, "u")).default(""),
+  players: z.array(teamPlayerSchema).min(1, "Enter at least one player.").max(valorantStarters, "Enter up to five starters."),
+  substitute: teamPlayerSchema.nullable().default(null),
+  captainIndex: z.number().int().min(0).max(valorantStarters - 1),
   captainDiscord: captainDiscordSchema,
   logo: z.object({
     type: z.enum(teamLogoTypes),
@@ -49,15 +52,41 @@ export const teamSignupSchema = z.object({
   requestId: z.string().uuid(),
   website: z.literal("").default(""),
 }).strict().superRefine((team, context) => {
+  if (team.entryType === "solo" && (team.players.length !== 1 || team.teamName || team.substitute || team.logo)) {
+    context.addIssue({ code: "custom", message: "Solo signup is for one player. Choose team signup to enter a team name, roster, substitute or logo." });
+  }
+  if (team.entryType === "team" && !team.teamName) context.addIssue({ code: "custom", path: ["teamName"], message: "Enter a team name." });
+  if (team.captainIndex >= team.players.length) {
+    context.addIssue({ code: "custom", path: ["captainIndex"], message: "Choose a starter as captain." });
+  }
   const seen = new Set<string>();
   team.players.forEach((player, index) => {
     const key = normalizeTeamIdentity(player.riotId);
     if (seen.has(key)) context.addIssue({ code: "custom", path: ["players", index], message: "Each player must have a different Riot ID." });
     seen.add(key);
   });
+  if (team.substitute && seen.has(normalizeTeamIdentity(team.substitute.riotId))) {
+    context.addIssue({ code: "custom", path: ["substitute"], message: "The substitute must have a different Riot ID from the starters." });
+  }
 });
 
 export type ValorantTeamInput = z.output<typeof teamSignupSchema>;
+const storedPlayer = z.object({ riotId, trackerUrl: z.string().nullable() }).strict();
+const storedRoster = z.object({
+  entryType: z.enum(["solo", "team"]),
+  players: z.array(storedPlayer).min(1).max(valorantStarters),
+  substitute: storedPlayer.nullable(),
+}).strict();
+export type ValorantRoster = z.infer<typeof storedRoster>;
+export function decodeValorantRoster(value: unknown): ValorantRoster {
+  const parsed = typeof value === "string" ? JSON.parse(value) : value;
+  return storedRoster.parse(Array.isArray(parsed) ? { entryType: "team", players: parsed, substitute: null } : parsed);
+}
+
+export function valorantRosterSummary(roster: ValorantRoster) {
+  return { entryType: roster.entryType, starterCount: roster.players.length,
+    seeded: roster.entryType === "team" && roster.players.length === valorantStarters, hasSubstitute: Boolean(roster.substitute) };
+}
 export const captainMembershipSchema = z.discriminatedUnion("member", [
   z.object({ member: z.literal(false) }).strict(),
   z.object({ member: z.literal(true), guildId: discordId, id: discordId, username: z.string().min(2).max(32) }).strict(),

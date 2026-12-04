@@ -58,10 +58,10 @@ async function audit(c: PoolConnection, id: string, actor: Actor, operation: str
   await c.execute("INSERT INTO event_bracket_audit (bracket_id, actor_id, actor_name, operation, old_state, new_state) VALUES (?, ?, ?, ?, ?, ?)", [id, actor.actorId, actor.actorName, operation, before ? JSON.stringify(before) : null, JSON.stringify(after)]);
 }
 
-export async function appendTournamentEntrant(c: PoolConnection, currentId: string | null, teamName: string, actor: Actor) {
+export async function appendTournamentEntrant(c: PoolConnection, currentId: string | null, teamName: string | null, actor: Actor) {
   if (!currentId) {
     const id = randomBytes(12).toString("hex");
-    const state: BracketState = { name: "Xenon x PPP Valorant 5v5", format: "single", entrants: [teamName, ""],
+    const state: BracketState = { name: "Xenon x PPP Valorant 5v5", format: "single", entrants: [teamName || "", ""],
       roundBestOf: 1, finalBestOf: 3, scores: {}, acceptingTeams: true };
     await c.execute("INSERT INTO event_brackets (id, guild_id, event_id, request_id, revision, state, published, updated_by_discord_id, updated_by_name) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)",
       [id, actor.guildId, valorantEventId, randomUUID(), randomUUID(), JSON.stringify(state), actor.actorId, actor.actorName]);
@@ -72,7 +72,9 @@ export async function appendTournamentEntrant(c: PoolConnection, currentId: stri
   if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
   const state = bracketStateSchema.parse(decode(rows[0].state));
   if (!state.acceptingTeams || Number(rows[0].published)) fail("Team registration is currently closed.");
+  if (teamName === null) return currentId;
   const entrants = [...state.entrants.filter(Boolean), teamName];
+  if (entrants.length === 1) entrants.push("");
   await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
     [JSON.stringify({ ...state, entrants }), randomUUID(), actor.actorId, actor.actorName, currentId]);
   await audit(c, currentId, actor, "team_registered", null, { teamName });

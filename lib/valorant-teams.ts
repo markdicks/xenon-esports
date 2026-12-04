@@ -7,13 +7,26 @@ import { communityEventTransaction, communityRateLimit } from "@/lib/community-e
 import { communityError, communityHash } from "@/lib/community-security";
 import { getDbPool } from "@/lib/db";
 import { captainVerifierConfigured } from "@/lib/valorant-captain";
-import { normalizeTeamIdentity, teamLogoMaxBytes, type ValorantTeamInput, type VerifiedCaptain } from "@/lib/valorant-team-contract";
+import {
+  decodeValorantRoster, normalizeTeamIdentity, teamLogoMaxBytes, valorantRosterSummary,
+  type ValorantRoster, type ValorantTeamInput, type VerifiedCaptain,
+} from "@/lib/valorant-team-contract";
 import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
 
 type Intake = RowDataPacket & { signup_open: number; bracket_id: string | null };
 type SignupIdentity = { voterHash: string; networkHash: string };
 type StaffActor = { guildId: string; actorId: string; actorName: string };
 const closedEvent = (status: string) => status === "closed" || status === "complete";
+const playerKey = (riotId: string) => communityHash(`valorant-team-player:${normalizeTeamIdentity(riotId)}`);
+
+async function seededPlayerKeys(db: Pick<PoolConnection, "execute">, bracketId: string, keys: string[]) {
+  if (!keys.length) return new Set<string>();
+  const [rows] = await db.execute<RowDataPacket[]>(
+    `SELECT player_key FROM valorant_team_players WHERE bracket_id = ? AND player_key IN (${keys.map(() => "?").join(", ")})`,
+    [bracketId, ...keys],
+  );
+  return new Set(rows.map((row) => String(row.player_key)));
+}
 
 export async function publicTeamSignupStatus() {
   try {
@@ -33,17 +46,19 @@ async function intake(c: PoolConnection) {
 }
 
 export function teamSignupHash(input: ValorantTeamInput) {
-  const { teamName, players, captainIndex, captainDiscord, logo } = input;
-  return communityHash(`valorant-team-payload:${JSON.stringify([teamName, players, captainIndex, captainDiscord, logo])}`);
+  const { entryType, teamName, players, captainIndex, captainDiscord, logo, substitute } = input;
+  const payload = [teamName, players, captainIndex, captainDiscord, logo];
+  const signed = entryType === "solo" || substitute ? [...payload, entryType, substitute] : payload;
+  return communityHash(`valorant-team-payload:${JSON.stringify(signed)}`);
 }
 
 async function existingSignup(db: Pick<PoolConnection, "execute">, requestId: string, payloadHash: string, voterHash: string) {
-  const [rows] = await db.execute<RowDataPacket[]>("SELECT reference_code, submitter_hash, payload_hash FROM valorant_teams WHERE request_id = ?", [requestId]);
+  const [rows] = await db.execute<RowDataPacket[]>("SELECT reference_code, submitter_hash, payload_hash, roster FROM valorant_teams WHERE request_id = ?", [requestId]);
   if (!rows[0]) return null;
   if (rows[0].submitter_hash !== voterHash || rows[0].payload_hash !== payloadHash) {
     communityError("This signup request was already used. Refresh to start another signup.");
   }
-  return { reference: String(rows[0].reference_code) };
+  return { reference: String(rows[0].reference_code), ...valorantRosterSummary(decodeValorantRoster(rows[0].roster)) };
 }
 
 export async function prepareTeamSignup(input: ValorantTeamInput, payloadHash: string, identity: SignupIdentity) {
@@ -82,27 +97,68 @@ export async function registerValorantTeam(input: ValorantTeamInput, captain: Ve
     const existing = await existingSignup(c, input.requestId, payloadHash, identity.voterHash);
     if (existing) return existing;
     if (!current.signup_open || closedEvent(event.settings.status)) communityError("Team signup is currently closed.");
-    const teamKey = communityHash(`valorant-team-name:${normalizeTeamIdentity(input.teamName)}`);
-    const playerKeys = input.players.map((player) => communityHash(`valorant-team-player:${normalizeTeamIdentity(player.riotId)}`));
+    const roster: ValorantRoster = { entryType: input.entryType, players: input.players, substitute: input.substitute };
+    const summary = valorantRosterSummary(roster);
+    let name = roster.entryType === "solo" ? roster.players[0].riotId : input.teamName;
+    const teamKey = communityHash(`valorant-${roster.entryType === "solo" ? "solo-player" : "team-name"}:${normalizeTeamIdentity(name)}`);
+    const starterKeys = roster.players.map((player) => playerKey(player.riotId));
+    const subKey = roster.substitute ? playerKey(roster.substitute.riotId) : null;
+    let keys = subKey ? [...starterKeys, subKey] : starterKeys;
+    let previous: RowDataPacket | undefined;
+    let previousSeeded = false;
     if (current.bracket_id) {
-      const [teams] = await c.execute<RowDataPacket[]>("SELECT team_key FROM valorant_teams WHERE bracket_id = ? AND (team_key = ? OR captain_id = ?)", [current.bracket_id, teamKey, captain.id]);
-      if (teams.some((team) => team.team_key === teamKey)) communityError("That team name is already registered.");
-      if (teams.length) communityError("This Discord captain already has a team registered. Contact the organisers to make changes.");
-      const [players] = await c.execute<RowDataPacket[]>("SELECT player_key FROM valorant_team_players WHERE bracket_id = ? AND player_key IN (?, ?, ?, ?, ?)", [current.bracket_id, ...playerKeys]);
-      if (players.length) communityError("A player on this roster is already registered with another team. Check the Riot IDs or contact the organisers.");
+      const [teams] = await c.execute<RowDataPacket[]>(
+        "SELECT reference_code, team_name, team_key, captain_id, captain_index, submitter_hash, payload_hash, roster FROM valorant_teams WHERE bracket_id = ? AND (team_key = ? OR captain_id = ?)",
+        [current.bracket_id, teamKey, captain.id],
+      );
+      previous = teams.find((team) => team.captain_id === captain.id);
+      if (teams.some((team) => team !== previous && team.team_key === teamKey)) {
+        communityError(roster.entryType === "solo" ? "This Riot ID already has a solo signup." : "That team name is already registered.");
+      }
+      if (previous) {
+        if (previous.submitter_hash !== identity.voterHash) {
+          communityError("This Discord account already has a signup. Use the browser that submitted it or contact the organisers.");
+        }
+        if (previous.payload_hash === payloadHash) return { reference: String(previous.reference_code), ...summary };
+        const previousRoster = decodeValorantRoster(previous.roster);
+        if (previousRoster.entryType === "team" && roster.entryType === "solo") {
+          communityError("This Discord account already has a team signup. Contact the organisers to change it to a solo signup.");
+        }
+        previousSeeded = valorantRosterSummary(previousRoster).seeded;
+        if (previousSeeded) {
+          const sameStarters = previousRoster.players.every((player, index) => playerKey(player.riotId) === starterKeys[index]);
+          if (previous.team_key !== teamKey || !summary.seeded || !sameStarters
+              || Number(previous.captain_index) !== input.captainIndex || !subKey || previousRoster.substitute) {
+            communityError("This team is already in the bracket. You can add one substitute with the same team name, starters and captain. Contact the organisers for other changes.");
+          }
+          name = String(previous.team_name);
+          keys = [subKey];
+        }
+      }
+      if ((await seededPlayerKeys(c, current.bracket_id, keys)).size) {
+        communityError("A player is already on a confirmed roster. Check the Riot IDs or contact the organisers.");
+      }
     }
-    const id = await appendTournamentEntrant(c, current.bracket_id, input.teamName,
+    const id = await appendTournamentEntrant(c, current.bracket_id, summary.seeded && !previousSeeded ? name : null,
       { guildId: captain.guildId, actorId: captain.id, actorName: "Team signup" });
     if (!current.bracket_id) await c.execute("UPDATE valorant_team_intake SET bracket_id = ? WHERE event_id = ?", [id, valorantEventId]);
 
-    const reference = `XEN-VAL-${randomBytes(6).toString("hex").toUpperCase()}`;
-    await c.execute(`INSERT INTO valorant_teams (bracket_id, reference_code, request_id, submitter_hash, payload_hash, team_name,
-      team_key, roster, captain_index, captain_id, captain_username, logo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, reference, input.requestId, identity.voterHash, payloadHash, input.teamName, teamKey,
-        JSON.stringify(input.players), input.captainIndex, captain.id, captain.username, logo]);
-    await c.execute("INSERT INTO valorant_team_players (bracket_id, player_key) VALUES (?, ?), (?, ?), (?, ?), (?, ?), (?, ?)",
-      playerKeys.flatMap((key) => [id, key]));
-    return { reference };
+    const reference = previous ? String(previous.reference_code) : `XEN-VAL-${randomBytes(6).toString("hex").toUpperCase()}`;
+    if (previous) {
+      await c.execute(`UPDATE valorant_teams SET request_id = ?, payload_hash = ?, team_name = ?, team_key = ?, roster = ?,
+        captain_index = ?, captain_username = ?, logo = COALESCE(?, logo) WHERE bracket_id = ? AND reference_code = ?`,
+      [input.requestId, payloadHash, name, teamKey, JSON.stringify(roster), input.captainIndex, captain.username, logo, id, reference]);
+    } else {
+      await c.execute(`INSERT INTO valorant_teams (bracket_id, reference_code, request_id, submitter_hash, payload_hash, team_name,
+        team_key, roster, captain_index, captain_id, captain_username, logo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, reference, input.requestId, identity.voterHash, payloadHash, name, teamKey,
+        JSON.stringify(roster), input.captainIndex, captain.id, captain.username, logo]);
+    }
+    if (summary.seeded) {
+      await c.execute(`INSERT INTO valorant_team_players (bracket_id, player_key) VALUES ${keys.map(() => "(?, ?)").join(", ")}`,
+        keys.flatMap((key) => [id, key]));
+    }
+    return { reference, ...summary };
   });
 }
 
@@ -115,26 +171,40 @@ export async function listValorantTeams(guildId: string, after: number | null) {
   const current = rows[0];
   if (!current) communityError("The team signup migration has not been applied.", 409);
   if (current.bracket_id && current.guild_id !== guildId) communityError("Valorant team signup is linked to another Discord server.", 403);
+  const db = getDbPool();
   const [teams] = current.bracket_id
-    ? await getDbPool().execute<RowDataPacket[]>("SELECT id, reference_code, team_name, captain_username, logo IS NOT NULL AS has_logo FROM valorant_teams WHERE bracket_id = ? AND id > ? ORDER BY id LIMIT 26", [current.bracket_id, after ?? 0])
+    ? await db.execute<RowDataPacket[]>("SELECT id, reference_code, team_name, captain_username, roster, logo IS NOT NULL AS has_logo FROM valorant_teams WHERE bracket_id = ? AND id > ? ORDER BY id LIMIT 26", [current.bracket_id, after ?? 0])
     : [[]];
+  const entries = teams.slice(0, 25).map((row) => {
+    const roster = decodeValorantRoster(row.roster);
+    const summary = valorantRosterSummary(roster);
+    const keys = summary.seeded ? [] : roster.players.map((player) => playerKey(player.riotId));
+    return { row, summary, keys };
+  });
+  const placed = await seededPlayerKeys(db, current.bracket_id, Array.from(new Set(entries.flatMap(({ keys }) => keys))));
   return {
     signupOpen: Boolean(current.signup_open),
     eventClosed: closedEvent(current.event_status),
     bracketId: current.bracket_id as string | null,
-    teams: teams.slice(0, 25).map((row) => ({ reference: String(row.reference_code), name: String(row.team_name), captain: String(row.captain_username), hasLogo: Boolean(row.has_logo) })),
+    teams: entries.map(({ row, summary, keys }) => ({ reference: String(row.reference_code), name: String(row.team_name),
+      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, placedCount: keys.filter((key) => placed.has(key)).length })),
     next: teams.length > 25 ? Number(teams[24].id) : null,
   };
 }
 
 export async function valorantTeamDetail(guildId: string, reference: string) {
-  const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT t.reference_code, t.team_name, t.roster, t.captain_index, t.captain_username, t.captain_id, t.logo
+  const db = getDbPool();
+  const [rows] = await db.execute<RowDataPacket[]>(`SELECT t.bracket_id, t.reference_code, t.team_name, t.roster, t.captain_index, t.captain_username, t.captain_id, t.logo
     FROM valorant_teams t JOIN event_brackets b ON b.id = t.bracket_id WHERE b.guild_id = ? AND t.reference_code = ?`, [guildId, reference]);
   const row = rows[0];
   if (!row) communityError("Team not found.", 404);
+  const roster = decodeValorantRoster(row.roster);
+  const summary = valorantRosterSummary(roster);
+  const placed = summary.seeded ? new Set<string>() : await seededPlayerKeys(db, row.bracket_id, roster.players.map((player) => playerKey(player.riotId)));
   return { team: {
     reference: String(row.reference_code), name: String(row.team_name), captain: String(row.captain_username), captainId: String(row.captain_id),
-    captainIndex: Number(row.captain_index), players: (typeof row.roster === "string" ? JSON.parse(row.roster) : row.roster) as ValorantTeamInput["players"],
+    captainIndex: Number(row.captain_index), ...summary, placedCount: placed.size,
+    players: roster.players.map((player) => ({ ...player, placed: placed.has(playerKey(player.riotId)) })), substitute: roster.substitute,
     logo: Buffer.isBuffer(row.logo) ? row.logo.toString("base64") : null,
   } };
 }

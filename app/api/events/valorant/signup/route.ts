@@ -32,7 +32,8 @@ export async function POST(request: Request) {
     const parsed = teamSignupSchema.safeParse(body);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      const player = issue?.path[0] === "players" && typeof issue.path[1] === "number" ? `Player ${issue.path[1] + 1}. ` : "";
+      const player = issue?.path[0] === "players" && typeof issue.path[1] === "number" ? `Player ${issue.path[1] + 1}. `
+        : issue?.path[0] === "substitute" ? "Substitute. " : "";
       return meetingJson({ error: player + (issue?.message || "Check your team details.") }, 400);
     }
 
@@ -44,7 +45,9 @@ export async function POST(request: Request) {
 
     const captain = await verifyValorantCaptain(input.captainDiscord);
     if (!captain.member) {
-      return meetingJson({ code: "CAPTAIN_NOT_IN_DISCORD", error: "We couldn't find the captain in Xenon Discord. Check their username or ask them to join, then submit again.",
+      return meetingJson({ code: "CAPTAIN_NOT_IN_DISCORD", error: input.entryType === "solo"
+        ? "We couldn't find your account in Xenon Discord. Check your username or join the server, then submit again."
+        : "We couldn't find the captain in Xenon Discord. Check their username or ask them to join, then submit again.",
         inviteUrl: DISCORD_INVITE_URL }, 422);
     }
     const logo = await sanitizeTeamLogo(input.logo);

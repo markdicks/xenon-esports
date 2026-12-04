@@ -34,10 +34,10 @@ export default async function EventsPage() {
           <p className="mt-3 text-sm text-steel">{{ planning: "In planning", complete: "Complete", closed: "Closed", announced: "Announced" }[event.settings.status]}</p></div>
         <div className="community-event-details">
           <h2 className="font-display text-3xl font-black text-white">{valorant ? "Xenon x PPP Valorant Tournament" : event.settings.name}</h2>
-          <p className="mt-4 max-w-3xl leading-7 text-steel">{valorant ? "Register a five-player roster for the main event. Your team captain needs to be in Xenon Discord." : event.settings.description}</p>
+          <p className="mt-4 max-w-3xl leading-7 text-steel">{valorant ? "Sign up solo or enter a full or partial roster. You or your captain must be in Xenon Discord." : event.settings.description}</p>
           <dl className="mt-6 grid gap-5 text-sm sm:grid-cols-2">{fields.map(([label, value]) => <div key={label}><dt className="font-bold text-white">{label}</dt><dd className="mt-2 text-steel">{value}</dd></div>)}</dl>
           {valorant ? <><div className="mt-6 flex flex-wrap gap-3">
-            <Button href={valorantTeamSignupPath}>{signup.open ? "Register a team" : "Team signup details"}</Button>
+            <Button href={valorantTeamSignupPath}>{signup.open ? "Sign up for Valorant" : "Signup details"}</Button>
             <Button href="/events/valorant/pre-show" variant="secondary">1v1 pre-show interest</Button>
           </div><Link href="/events/valorant" className="collaboration-text-link mt-3">Xenon x PPP: full Valorant event details<span aria-hidden="true"> &rarr;</span></Link><EventCollaborators eventId={event.id} /></>
             : <p className="mt-6 max-w-3xl text-sm leading-7 text-steel">{event.settings.participation}</p>}

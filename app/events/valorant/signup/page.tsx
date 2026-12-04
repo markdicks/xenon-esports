@@ -9,8 +9,8 @@ import { TeamSignupForm } from "./TeamSignupForm";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Valorant 5v5 Team Signup | Xenon Esports",
-  description: "Register a team of five for the Xenon x PPP Valorant tournament.",
+  title: "Valorant 5v5 Signup | Xenon Esports",
+  description: "Sign up solo or register a full or partial team for the Xenon x PPP Valorant tournament.",
   alternates: { canonical: valorantTeamSignupPath },
 };
 
@@ -22,9 +22,9 @@ export default async function ValorantTeamSignupPage() {
       <div className="mx-auto max-w-2xl">
         <Link href="/events/valorant" className="text-sm font-bold text-ion hover:underline">← Valorant event</Link>
         <p className="mt-8 font-display text-xs font-bold uppercase text-ion">Xenon x Powerpuff Potatoes</p>
-        <h1 className="mt-3 font-display text-4xl font-black leading-tight text-white sm:text-6xl">Register your Valorant team</h1>
+        <h1 className="mt-3 font-display text-4xl font-black leading-tight text-white sm:text-6xl">Sign up for Valorant 5v5</h1>
         <p className="mt-4 font-bold text-white">{valorantTournamentDate(event.settings.startsAt)} · Time to be announced (SAST)</p>
-        <p className="mt-3 leading-7 text-steel">One person can register all five players. Your captain needs to be in the Xenon Discord.</p>
+        <p className="mt-3 leading-7 text-steel">Sign up solo or enter your team with however many starters you have. Teams can add one substitute.</p>
         <TeamSignupForm />
       </div>
     </section>
