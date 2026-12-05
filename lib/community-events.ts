@@ -5,11 +5,12 @@ import { choiceSchema, defaultEvents, eventIds, eventSettingsSchema, preShowSche
 import { communityError, communityHash } from "@/lib/community-security";
 
 const decode = (value: unknown) => typeof value === "string" ? JSON.parse(value) : value;
-function settings(value: unknown) {
+export function decodeEventSettings(value: unknown) {
   const parsed = decode(value);
   for (const key of ["pollOpen", "registrationOpen"]) if (parsed[key] === 0 || parsed[key] === 1) parsed[key] = Boolean(parsed[key]);
   return eventSettingsSchema.parse(parsed);
 }
+const settings = decodeEventSettings;
 async function results(eventId: EventId) {
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT choice, COUNT(*) AS votes FROM community_poll_votes WHERE event_id = ? GROUP BY choice", [eventId]);
   const votes = { "skirmish-2v2": 0, "standard-5v5": 0 };
@@ -99,7 +100,7 @@ export async function adminCommunityEvents() {
 }
 export async function configureCommunityEvent(id: EventId, revision: string, value: EventSettings, actorId: string) {
   value = eventSettingsSchema.parse(value);
-  if (id !== valorantEventId && (value.pollOpen || value.registrationOpen)) communityError("Voting and pre-show registration are available only for the Valorant event.", 400);
+  if (id !== valorantEventId && (value.pollOpen || value.registrationOpen || value.tournament)) communityError("Voting, pre-show registration and tournament settings are available only for the Valorant event.", 400);
   if (["closed", "complete"].includes(value.status) && (value.pollOpen || value.registrationOpen)) communityError("Close voting and registration before closing this event.", 400);
   return transaction(id, async (connection, current) => {
     if (revision !== current.revision) communityError("Event settings changed. Reload before saving.");

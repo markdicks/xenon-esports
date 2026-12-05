@@ -12,7 +12,6 @@ export async function GET(request: Request) {
   const status = await publicTeamSignupStatus();
   try {
     if (!status.available) throw new Error("Signup unavailable");
-    if (!status.open) return meetingJson({ ...status, proof: null });
     const session = communitySession(request);
     const response = meetingJson({ ...status, proof: session.proof });
     if (session.cookie) response.headers.set("Set-Cookie", session.cookie);

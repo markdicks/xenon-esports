@@ -3,8 +3,8 @@ import Link from "next/link";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { publicCommunityEvent } from "@/lib/community-events";
-import { valorantEventId } from "@/lib/community-contract";
-import { valorantTournamentDate, valorantTeamSignupPath } from "@/lib/valorant-team-contract";
+import { tournamentCheckInWindow, valorantEventId } from "@/lib/community-contract";
+import { valorantRegistrationDeadline, valorantScheduleTime, valorantTournamentDate, valorantTournamentTime, valorantTeamSignupPath } from "@/lib/valorant-team-contract";
 import { TeamSignupForm } from "./TeamSignupForm";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,8 @@ export const metadata: Metadata = {
 
 export default async function ValorantTeamSignupPage() {
   const event = await publicCommunityEvent(valorantEventId, false);
+  const deadline = valorantRegistrationDeadline(event.settings.tournament);
+  const checkIn = tournamentCheckInWindow(event.settings);
   return <main className="xenon-shell collab-event min-h-screen">
     <Navbar />
     <section className="px-5 py-12 sm:px-8 sm:py-16">
@@ -23,8 +25,12 @@ export default async function ValorantTeamSignupPage() {
         <Link href="/events/valorant" className="text-sm font-bold text-ion hover:underline">← Valorant event</Link>
         <p className="mt-8 font-display text-xs font-bold uppercase text-ion">Xenon x Powerpuff Potatoes</p>
         <h1 className="mt-3 font-display text-4xl font-black leading-tight text-white sm:text-6xl">Sign up for Valorant 5v5</h1>
-        <p className="mt-4 font-bold text-white">{valorantTournamentDate(event.settings.startsAt)} · Time to be announced (SAST)</p>
+        <p className="mt-4 font-bold text-white">{valorantTournamentDate(event.settings.startsAt, event.settings.tournament)} · {valorantTournamentTime(event.settings)}</p>
+        {deadline ? <p className="mt-2 text-steel">Team registration closes {deadline}.</p> : null}
         <p className="mt-3 leading-7 text-steel">Sign up solo or enter your team with however many starters you have. Teams can add one substitute.</p>
+        {checkIn.closesAt ? <p className="mt-3 leading-7 text-steel">
+          Captain check-in closes {valorantScheduleTime(checkIn.closesAt)}. {checkIn.opensAt ? <>Use <code>/tournament-check-in</code> in Xenon Discord from {valorantScheduleTime(checkIn.opensAt)}.</> : "The opening time will be announced."}
+        </p> : null}
         <TeamSignupForm />
       </div>
     </section>

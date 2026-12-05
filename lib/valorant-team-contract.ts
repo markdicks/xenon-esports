@@ -1,12 +1,35 @@
 import { z } from "zod";
+import type { EventSettings } from "@/lib/community-contract";
 
 export const valorantTeamSignupPath = "/events/valorant/signup";
-export function valorantTournamentDate(startsAt: string | null) {
+export function valorantTournamentDate(startsAt: string | null, schedule?: EventSettings["tournament"]) {
+  if (schedule) {
+    const format = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" });
+    return format.formatRange(new Date(`${schedule.firstDay}T12:00:00+02:00`), new Date(`${schedule.lastDay}T12:00:00+02:00`));
+  }
   return startsAt ? new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Johannesburg" }).format(new Date(startsAt)) : "Saturday";
+}
+const sastTime = new Intl.DateTimeFormat("en-ZA", { timeStyle: "short", timeZone: "Africa/Johannesburg" });
+export function valorantScheduleTime(instant: string) {
+  const date = new Date(instant);
+  return `${new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" }).format(date)} at ${sastTime.format(date)} SAST`;
+}
+export function valorantTournamentTime(settings: EventSettings) {
+  return settings.tournament && settings.startsAt ? `Starts ${valorantScheduleTime(settings.startsAt)}` : "Time to be announced (SAST)";
+}
+export function valorantRegistrationDeadline(schedule?: EventSettings["tournament"]) {
+  if (!schedule) return null;
+  const date = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" })
+    .format(new Date(`${schedule.signupClosesOn}T12:00:00+02:00`));
+  return schedule.signupClosesAt ? `${date} at ${sastTime.format(new Date(schedule.signupClosesAt))} SAST` : `${date} (time to be announced)`;
 }
 export const teamLogoMaxBytes = 512 * 1024;
 export const teamLogoTypes = ["image/png", "image/jpeg", "image/webp"] as const;
 export const valorantStarters = 5;
+export const valorantSignupReference = z.string().regex(/^XEN-VAL-[A-F0-9]{12}$/);
+export const staffCheckInReason = z.string().trim().min(3).max(250);
+export const checkInReminderResult = z.enum(["sent", "failed", "unconfirmed"]);
+export const signupContactNote = z.string().trim().max(350);
 export const discordId = z.string().regex(/^\d{17,20}$/);
 export const captainDiscordSchema = z.string().trim().max(32).transform((value) => {
   return value.replace(/^<@!?(\d{17,20})>$/, "$1").replace(/^@/, "").toLowerCase();
@@ -38,6 +61,11 @@ export const teamPlayerSchema = z.string().trim().max(400).transform((value, con
   return { riotId: id, trackerUrl: profile ? `https://tracker.gg/valorant/profile/riot/${encodeURIComponent(id)}/overview` : null };
 });
 
+export const teamLogoSchema = z.object({
+  type: z.enum(teamLogoTypes),
+  base64: z.string().min(4).max(Math.ceil(teamLogoMaxBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+}).strict().nullable();
+
 export const teamSignupSchema = z.object({
   entryType: z.enum(["solo", "team"]).default("team"),
   teamName: z.string().trim().max(80).regex(new RegExp(String.raw`^[^\p{C}]*$`, "u")).default(""),
@@ -45,10 +73,7 @@ export const teamSignupSchema = z.object({
   substitute: teamPlayerSchema.nullable().default(null),
   captainIndex: z.number().int().min(0).max(valorantStarters - 1),
   captainDiscord: captainDiscordSchema,
-  logo: z.object({
-    type: z.enum(teamLogoTypes),
-    base64: z.string().min(4).max(Math.ceil(teamLogoMaxBytes / 3) * 4).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-  }).strict().nullable(),
+  logo: teamLogoSchema,
   requestId: z.string().uuid(),
   website: z.literal("").default(""),
 }).strict().superRefine((team, context) => {
@@ -71,11 +96,23 @@ export const teamSignupSchema = z.object({
 });
 
 export type ValorantTeamInput = z.output<typeof teamSignupSchema>;
-const storedPlayer = z.object({ riotId, trackerUrl: z.string().nullable() }).strict();
+const storedPlayer = z.object({
+  riotId, trackerUrl: z.string().nullable(), soloReference: valorantSignupReference.optional(),
+}).strict();
 const storedRoster = z.object({
   entryType: z.enum(["solo", "team"]),
   players: z.array(storedPlayer).min(1).max(valorantStarters),
   substitute: storedPlayer.nullable(),
+  assignedTo: valorantSignupReference.optional(),
+  contactNote: signupContactNote.optional(),
+  detailsRevision: z.string().uuid().optional(),
+  checkIn: z.object({
+    revision: z.string().uuid(), checkedAt: z.iso.datetime().nullable(),
+    source: z.enum(["captain", "staff"]), reason: staffCheckInReason.nullable(),
+  }).strict().optional(),
+  reminder: z.object({
+    attempt: z.string().uuid(), status: z.enum(["claimed", ...checkInReminderResult.options]), at: z.iso.datetime(),
+  }).strict().optional(),
 }).strict();
 export type ValorantRoster = z.infer<typeof storedRoster>;
 export function decodeValorantRoster(value: unknown): ValorantRoster {
@@ -86,6 +123,11 @@ export function decodeValorantRoster(value: unknown): ValorantRoster {
 export function valorantRosterSummary(roster: ValorantRoster) {
   return { entryType: roster.entryType, starterCount: roster.players.length,
     seeded: roster.entryType === "team" && roster.players.length === valorantStarters, hasSubstitute: Boolean(roster.substitute) };
+}
+
+export function valorantCheckInStatus(roster: ValorantRoster) {
+  return { checkedAt: roster.checkIn?.checkedAt ?? null, revision: roster.checkIn?.revision ?? null,
+    source: roster.checkIn?.source ?? null, reason: roster.checkIn?.reason ?? null, reminder: roster.reminder?.status ?? null };
 }
 export const captainMembershipSchema = z.discriminatedUnion("member", [
   z.object({ member: z.literal(false) }).strict(),

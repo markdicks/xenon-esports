@@ -18,6 +18,75 @@ function readLogo(file: File) {
   });
 }
 
+async function getSignupLogo(file: FormDataEntryValue | null) {
+  if (!(file instanceof File) || !file.size) return null;
+  if (file.size > teamLogoMaxBytes || !teamLogoTypes.some((type) => type === file.type)) {
+    throw new Error("Choose a PNG, JPEG or WebP logo up to 512 KB.");
+  }
+  return { type: file.type, base64: await readLogo(file) };
+}
+
+type SignupDetails = {
+  reference: string; name: string; revision: string; entryType: "solo" | "team"; contactNote: string;
+  hasLogo: boolean; players: Array<{ riotId: string; trackerUrl: string | null; substitute: boolean }>;
+};
+function SignupDetailsEditor({ proof, refresh, initialReference }: { proof?: string | null; refresh: () => Promise<void>; initialReference?: string }) {
+  const [details, setDetails] = useState<SignupDetails | null>(null);
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!proof || working) return;
+    const form = new FormData(event.currentTarget);
+    setMessage("");
+    setWorking(true);
+    try {
+      const payload = details ? { action: "save", reference: details.reference, revision: details.revision,
+        contactNote: String(form.get("note") || ""), trackers: details.players.map((_, index) => String(form.get(`tracker${index}`) || "")),
+        logo: await getSignupLogo(form.get("logo")) } : { action: "load", reference: String(form.get("reference") || "").trim().toUpperCase() };
+      const response = await fetch(`${endpoint}/details`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, proof }) });
+      const result = await response.json();
+      if (!response.ok || !result.details) {
+        if (response.status === 403) void refresh();
+        throw new Error(result.error || "Optional details could not be loaded.");
+      }
+      setDetails(result.details);
+      if (details) setMessage("Optional details saved to your existing signup.");
+    } catch (error) {
+      setMessage(error instanceof Error && !(error instanceof SyntaxError || error instanceof TypeError) ? error.message : "Could not confirm the change. Try again.");
+    } finally {
+      setWorking(false);
+    }
+  }
+  return <details className="mt-8 border-t border-white/10 pt-6">
+    <summary className="cursor-pointer font-semibold text-white">Update optional details on an existing signup</summary>
+    <p className="mt-3 text-sm text-steel">Use the signup reference and the same browser that registered. You can add Tracker links, a team logo, or a note for organisers.</p>
+    {details ? <p className="mt-3 font-semibold text-white">{details.name} · {details.reference}</p> : null}
+    <form key={details?.revision || "load"} onSubmit={submit}>
+      <fieldset disabled={!proof || working} className="mt-4 grid gap-4">
+        {details ? <>
+          {details.players.map((player, index) => <label key={player.riotId} className="text-sm text-white">
+            {player.riotId}{player.substitute ? " (substitute)" : ""} Tracker link
+            <input name={`tracker${index}`} className={inputClass} maxLength={400} defaultValue={player.trackerUrl || ""} />
+          </label>)}
+          {details.entryType === "team" ? <label className="text-sm text-white">Broadcast logo {details.hasLogo ? "(a logo is already saved)" : "(optional)"}
+            <input name="logo" className={inputClass} type="file" accept={teamLogoTypes.join(",")} />
+          </label> : null}
+          <label className="text-sm text-white">Note for organisers (optional)
+            <textarea name="note" className={inputClass} maxLength={350} defaultValue={details.contactNote} />
+          </label>
+        </> : <label className="text-sm text-white">Signup reference
+          <input name="reference" className={inputClass} defaultValue={initialReference} placeholder="XEN-VAL-…" required maxLength={20} />
+        </label>}
+        <button type="submit" className="community-submit">{working ? "Working…" : details ? "Save optional details" : "Find my signup"}</button>
+      </fieldset>
+    </form>
+    {details ? <button type="button" className="community-text-action mt-3" disabled={working} onClick={() => { setDetails(null); setMessage(""); }}>Use another signup reference</button> : null}
+    {message ? <p className="mt-3 text-sm text-white" role="status">{message}</p> : null}
+  </details>;
+}
+
 async function loadSignupSession(signal?: AbortSignal) {
   try {
     const response = await fetch(endpoint, { cache: "no-store", signal });
@@ -70,14 +139,7 @@ export function TeamSignupForm() {
     setInvite(false);
     setCopied(false);
     try {
-      const file = form.get("logo");
-      let logo = null;
-      if (file instanceof File && file.size) {
-        if (file.size > teamLogoMaxBytes || !teamLogoTypes.some((type) => type === file.type)) {
-          throw new Error("Choose a PNG, JPEG or WebP logo up to 512 KB.");
-        }
-        logo = { type: file.type, base64: await readLogo(file) };
-      }
+      const logo = await getSignupLogo(form.get("logo"));
       const solo = entryType === "solo";
       const substitute = String(form.get("substitute") || "").trim();
       const payload = {
@@ -145,7 +207,7 @@ export function TeamSignupForm() {
     </div> : null}
     {session?.available && !session.open ? <p className="community-notice" role="status">Team signup is closed.</p> : null}
     <form method="post" onSubmit={submit}>
-      <fieldset disabled={!session?.proof || pending} className="grid gap-6 border-t border-white/10 pt-6">
+      <fieldset disabled={!session?.open || !session.proof || pending} className="grid gap-6 border-t border-white/10 pt-6">
         <legend className="sr-only">Valorant tournament signup</legend>
         <input name="website" className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
         <fieldset className="grid gap-2">
@@ -212,5 +274,6 @@ export function TeamSignupForm() {
       </div> : null}
     </form>
     </div>
+    <SignupDetailsEditor proof={session?.proof} refresh={refresh} initialReference={receipt?.reference} />
   </div>;
 }

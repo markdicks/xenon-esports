@@ -91,6 +91,25 @@ test("staff API requires the existing bot secret and rejects actor, arbitrary ke
   for (const body of [{ ...actor, access: false, action: "list" }, { ...actor, access: true, action: "list", sql: "TEST arbitrary SQL" }, { ...actor, access: true, action: "delete" }, { ...actor, access: true, action: "create", requestId: randomUUID(), eventId: "other-event", config: config() }]) assert.equal((await route.POST(request(body))).status, 400);
   assert.equal((await route.POST(request({ ...actor, access: true, action: "list" }))).status, 200); assert.equal(calls, 1);
 });
+test("solo placement accepts only authenticated staff context and registration references", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "TEST bracket assignment secret";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const calls = [];
+  const route = load("app/api/bot/brackets/route.ts", { "@/lib/valorant-teams": {
+    async assignValorantSolo(actor, team, solo) { calls.push([actor.actorId, team, solo]); return { reference: team, seeded: true }; },
+  } });
+  const body = { ...actor, access: true, action: "assign-solo", teamReference: "XEN-VAL-000000000001", soloReference: "XEN-VAL-000000000002" };
+  const request = (input, auth = true) => route.POST(new Request("https://xenon.test/api/bot/brackets", {
+    method: "POST", headers: auth ? { authorization: "Bearer TEST bracket assignment secret" } : {}, body: JSON.stringify(input),
+  }));
+  assert.equal((await request(body, false)).status, 401);
+  assert.equal((await request({ ...body, soloReference: "some username" })).status, 400);
+  assert.equal((await request({ ...body, seeded: true })).status, 400);
+  assert.deepEqual(calls, []);
+  assert.equal((await request(body)).status, 200);
+  assert.deepEqual(calls, [[actorId, body.teamReference, body.soloReference]]);
+});
 test("public API has no write handler, disables indexing/caching and rechecks link access before returning 304", async () => {
   const f = fixture(); let b = (await f.create()).bracket; b = (await f.change(b, { action: "sharing", enabled: true })).bracket;
   const route = load("app/api/brackets/[id]/route.ts", { "@/lib/brackets": f.api });

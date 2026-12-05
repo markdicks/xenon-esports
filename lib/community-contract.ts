@@ -14,6 +14,18 @@ const publicText = (maximum: number) => z.string().trim().max(maximum).refine((v
 const linkSchema = z.string().url().max(512).refine((value) => {
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash; } catch { return false; }
 });
+function sastDay(iso: string) {
+  const instant = Date.parse(iso);
+  return Number.isFinite(instant) ? new Date(instant + 2 * 3600000).toISOString().slice(0, 10) : "";
+}
+const tournamentScheduleSchema = z.object({
+  firstDay: z.iso.date(), lastDay: z.iso.date(), signupClosesOn: z.iso.date(),
+  signupClosesAt: z.iso.datetime().nullable(), checkInOpensAt: z.iso.datetime().nullable(),
+}).strict().refine((value) => value.firstDay <= value.lastDay && value.signupClosesOn <= value.firstDay, {
+  message: "The registration deadline must be on or before the first tournament day, and the last day must follow the first.",
+}).refine((value) => !value.signupClosesAt || sastDay(value.signupClosesAt) === value.signupClosesOn, {
+  message: "The registration cutoff time must fall on the registration deadline date in SAST.",
+});
 export const eventSettingsSchema = z.object({
   name: publicText(100).min(1), description: publicText(1200).min(1),
   startsAt: z.string().datetime().nullable(), format: publicText(200).nullable(),
@@ -21,8 +33,35 @@ export const eventSettingsSchema = z.object({
   pollOpen: z.boolean(), registrationOpen: z.boolean(),
   organisers: z.array(publicText(100).min(1)).max(10), participation: publicText(1200),
   links: z.array(z.object({ label: publicText(80).min(1), url: linkSchema }).strict()).max(5),
-}).strict();
+  tournament: tournamentScheduleSchema.optional(),
+}).strict().superRefine(({ startsAt, tournament }, ctx) => {
+  if (!tournament) return;
+  const startDay = startsAt ? sastDay(startsAt) : null;
+  if (startDay !== null && (startDay < tournament.firstDay || startDay > tournament.lastDay)) {
+    ctx.addIssue({ code: "custom", path: ["startsAt"], message: "The confirmed start must fall within the event dates in SAST." });
+  }
+  if (startsAt && tournament.signupClosesAt && Date.parse(tournament.signupClosesAt) >= Date.parse(startsAt)) {
+    ctx.addIssue({ code: "custom", path: ["tournament", "signupClosesAt"], message: "Registration must close before the tournament starts." });
+  }
+  if (startsAt && tournament.checkInOpensAt && Date.parse(tournament.checkInOpensAt) >= Date.parse(startsAt) - 3600000) {
+    ctx.addIssue({ code: "custom", path: ["tournament", "checkInOpensAt"], message: "Check-in must open before the cutoff, one hour before the tournament starts." });
+  }
+});
 export type EventSettings = z.infer<typeof eventSettingsSchema>;
+
+export function tournamentCheckInWindow(settings: EventSettings, now = Date.now()) {
+  const opensAt = settings.tournament?.checkInOpensAt ?? null;
+  const closesAt = settings.tournament && settings.startsAt ? new Date(Date.parse(settings.startsAt) - 3600000).toISOString() : null;
+  const status = ["closed", "complete"].includes(settings.status) ? "closed"
+    : !opensAt || !closesAt ? "unconfigured"
+    : now < Date.parse(opensAt) ? "upcoming" : now >= Date.parse(closesAt) ? "closed" : "open";
+  return { opensAt, closesAt, status };
+}
+
+export function tournamentRegistrationAllowed(settings: EventSettings, now = Date.now()) {
+  const cutoff = settings.tournament?.signupClosesAt;
+  return !["closed", "complete"].includes(settings.status) && (!cutoff || now < Date.parse(cutoff));
+}
 export const registrationStatuses = ["pending", "accepted", "waitlisted", "declined", "withdrawn"] as const;
 export const registrationStatusSchema = z.enum(registrationStatuses);
 export const preShowSchema = z.object({

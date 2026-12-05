@@ -57,6 +57,27 @@ type Actor = { guildId: string; actorId: string; actorName: string };
 async function audit(c: PoolConnection, id: string, actor: Actor, operation: string, before: unknown, after: unknown) {
   await c.execute("INSERT INTO event_bracket_audit (bracket_id, actor_id, actor_name, operation, old_state, new_state) VALUES (?, ?, ?, ?, ?, ?)", [id, actor.actorId, actor.actorName, operation, before ? JSON.stringify(before) : null, JSON.stringify(after)]);
 }
+export function auditTournamentTeam(c: PoolConnection, id: string, actor: Actor,
+  operation: "team_checkin" | "checkin_reminder", reference: string, before: unknown, after: unknown) {
+  return audit(c, id, actor, operation, before, { reference, record: after });
+}
+
+async function lockTournamentBracket(c: PoolConnection, id: string, guildId: string) {
+  const [rows] = await c.execute<RowDataPacket[]>(
+    "SELECT state, published FROM event_brackets WHERE id = ? AND guild_id = ? AND event_id = ? FOR UPDATE", [id, guildId, valorantEventId]);
+  if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
+  const state = bracketStateSchema.parse(decode(rows[0].state));
+  if (state.acceptingTeams === undefined) fail("This bracket is not linked to team signup.", 503);
+  return { state, published: Boolean(Number(rows[0].published)) };
+}
+
+async function seedTournamentTeam(c: PoolConnection, id: string, state: BracketState, teamName: string, actor: Actor) {
+  const entrants = [...state.entrants.filter(Boolean), teamName];
+  if (entrants.length === 1) entrants.push("");
+  await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
+    [JSON.stringify({ ...state, entrants }), randomUUID(), actor.actorId, actor.actorName, id]);
+  await audit(c, id, actor, "team_registered", null, { teamName });
+}
 
 export async function appendTournamentEntrant(c: PoolConnection, currentId: string | null, teamName: string | null, actor: Actor) {
   if (!currentId) {
@@ -68,25 +89,23 @@ export async function appendTournamentEntrant(c: PoolConnection, currentId: stri
     await audit(c, id, actor, "teams_bracket_created", null, { enabled: false });
     return id;
   }
-  const [rows] = await c.execute<RowDataPacket[]>("SELECT state, published FROM event_brackets WHERE id = ? AND guild_id = ? AND event_id = ? FOR UPDATE", [currentId, actor.guildId, valorantEventId]);
-  if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
-  const state = bracketStateSchema.parse(decode(rows[0].state));
-  if (!state.acceptingTeams || Number(rows[0].published)) fail("Team registration is currently closed.");
-  if (teamName === null) return currentId;
-  const entrants = [...state.entrants.filter(Boolean), teamName];
-  if (entrants.length === 1) entrants.push("");
-  await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
-    [JSON.stringify({ ...state, entrants }), randomUUID(), actor.actorId, actor.actorName, currentId]);
-  await audit(c, currentId, actor, "team_registered", null, { teamName });
+  const { state, published } = await lockTournamentBracket(c, currentId, actor.guildId);
+  if (!state.acceptingTeams || published) fail("Team registration is currently closed.");
+  if (teamName) await seedTournamentTeam(c, currentId, state, teamName, actor);
   return currentId;
 }
 
+export async function recordTournamentPlacement(c: PoolConnection, id: string, actor: Actor,
+  placement: { teamReference: string; soloReference: string; seedName: string | null }) {
+  const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (published || Object.keys(state.scores).length) fail("Solo placements are locked once the bracket is shared or scores are recorded.");
+  if (placement.seedName) await seedTournamentTeam(c, id, state, placement.seedName, actor);
+  await audit(c, id, actor, "solo_player_assigned", null, { teamReference: placement.teamReference, soloReference: placement.soloReference });
+}
+
 export async function changeTournamentIntake(c: PoolConnection, id: string, open: boolean, actor: Actor) {
-  const [rows] = await c.execute<RowDataPacket[]>("SELECT state, published FROM event_brackets WHERE id = ? AND guild_id = ? AND event_id = ? FOR UPDATE", [id, actor.guildId, valorantEventId]);
-  if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
-  const state = bracketStateSchema.parse(decode(rows[0].state));
-  if (state.acceptingTeams === undefined) fail("This bracket is not linked to team signup.", 503);
-  if (open && (Object.keys(state.scores).length || Number(rows[0].published))) {
+  const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (open && (Object.keys(state.scores).length || published)) {
     fail("Disable the viewing link and clear recorded results before reopening team signup.");
   }
   await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
