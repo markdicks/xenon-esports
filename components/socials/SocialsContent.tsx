@@ -18,7 +18,7 @@ export function SocialsContent({ page, destinations, preview = false }: { page: 
         {a.showIcons && socials.length > 0 && <nav className="socials-icons" aria-label="Social channels">{socials.map((kind) => <a key={kind} href={destinations[kind]!} target="_blank" rel="noopener noreferrer" aria-label={`Xenon on ${kind}`}><SocialIcon kind={kind} /></a>)}</nav>}
       </section>
       <nav aria-label="Xenon links" className={`socials-links socials-layout-${a.layout}`}>{links.map((link) => <a className={`socials-link${link.featured ? " socials-featured" : ""}`} key={link.id} href={socialHref(link, destinations)!} target="_blank" rel="noopener noreferrer">
-        {a.showIcons && <span className="socials-link-icon"><SocialIcon kind={link.kind} /></span>}<span className="socials-link-copy"><strong>{link.label}</strong>{link.description && <span>{link.description}</span>}</span>
+        {a.showIcons && <span className="socials-link-icon"><SocialIcon kind={link.kind} icon={link.icon} /></span>}<span className="socials-link-copy"><strong>{link.label}</strong>{link.description && <span>{link.description}</span>}</span>
       </a>)}</nav>
       {links.length === 0 && <p className="socials-empty">More Xenon links are on the way. <Link href="/">Visit our website.</Link></p>}
       <footer className="socials-footer"><span className="socials-footer-rule" /><p>{a.footer}</p><Link href="/">Xenon Esports</Link></footer>

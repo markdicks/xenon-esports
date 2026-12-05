@@ -2,6 +2,7 @@ import { z } from "zod";
 import { authorizeBot, meetingJson as baseJson, readMeetingJson } from "@/lib/meeting-api";
 import { configActorSchema } from "@/lib/site-config-validation";
 import { socialAppearanceSchema, socialDestinationsSchema, socialLinksSchema } from "@/lib/socials-contract";
+import { customSocialIconOptions } from "@/lib/social-icons";
 import { getSocialsSettings, saveSocialsSettings } from "@/lib/socials-page";
 import { botStorageFailure } from "@/lib/bot-api-errors";
 export const runtime = "nodejs";
@@ -18,10 +19,13 @@ export async function POST(request: Request) {
   if (!authorizeBot(request)) return json({ error: "Unauthorized" }, 401);
   let parsed;
   try { parsed = schema.safeParse(await readMeetingJson(request, 40_000)); } catch { return json({ error: "Invalid Socials request." }, 400); }
-  if (!parsed.success) return json({ error: "Check the Socials fields, public HTTPS URLs and selected appearance options." }, 400);
+  if (!parsed.success) return json({ error: "Check the Socials fields, public HTTPS URLs, link icons and appearance options." }, 400);
   const input = parsed.data;
   if ((input.action === "save-links" && !input.mayEditLinks) || (input.action === "save-appearance" && !input.mayEditAppearance)) return json({ error: "Your Discord roles do not allow this Socials change." }, 403);
-  try { return json(input.action === "read" ? await getSocialsSettings() : await saveSocialsSettings(input.version, input, input.actor)); }
+  try {
+    const settings = input.action === "read" ? await getSocialsSettings() : await saveSocialsSettings(input.version, input, input.actor);
+    return json({ ...settings, iconOptions: customSocialIconOptions });
+  }
   catch (error) {
     if ((error as { status?: number }).status === 409) return json({ error: "Socials changed in another editor or Discord command. Reload the current settings before saving." }, 409);
     const failure = botStorageFailure(error, "socials", input.action === "read" ? "read" : "save", request);

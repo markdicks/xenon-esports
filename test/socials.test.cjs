@@ -46,6 +46,37 @@ test('public links and appearance reject scripts, credentials, arbitrary fields,
   assert.equal(contract.socialAppearanceSchema.safeParse({...page.appearance,bannerUrl:'//evil.example/image'}).success,false);
   assert.equal(contract.onAccent('#ffffff'),'#101014');assert.equal(contract.onAccent('#000000'),'#ffffff');
 });
+test('custom links save a bundled icon, preserve it across appearance saves, and can restore the default', async () => {
+  const f = database(), initial = await f.service.getSocialsSettings();
+  const custom = { id: 'community-link', kind: 'custom', label: 'Community', description: '',
+    url: 'https://reddit.com/r/xenon', visible: true, featured: false };
+  const { customSocialIconOptions } = load('lib/social-icons.ts');
+  for (const id of ['discord', 'telegram', 'reddit', 'wechat', 'weechat']) {
+    assert.ok(customSocialIconOptions.some((icon) => icon.id === id));
+    assert.equal(contract.socialLinkSchema.safeParse({ ...custom, icon: id }).success, true);
+  }
+  assert.equal(contract.socialLinkSchema.safeParse({ ...custom, icon: 'https://example.org/icon.svg' }).success, false);
+  assert.equal(contract.socialLinkSchema.safeParse({ ...initial.page.links[1], icon: 'reddit' }).success, false);
+  const links = [...initial.page.links, { ...custom, icon: 'reddit' }];
+  const saved = await f.service.saveSocialsSettings(initial.version, { action: 'save-links', links, destinations: initial.destinations }, actor);
+  const appearance = await f.service.saveSocialsSettings(saved.version, { action: 'save-appearance', appearance: saved.page.appearance }, actor);
+  assert.deepEqual(appearance.page.links, links);
+  await f.service.saveSocialsSettings(appearance.version,
+    { action: 'save-links', links: [...initial.page.links, custom], destinations: initial.destinations }, actor);
+  assert.deepEqual((await f.service.getSocialsSettings()).page.links.at(-1), custom);
+});
+test('the public and preview card icon renders from the local catalog and old links keep their icon', () => {
+  const { createElement } = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const { SocialIcon } = load('components/socials/SocialIcon.tsx');
+  const { customSocialIcons } = load('lib/social-icons.ts');
+  const selected = renderToStaticMarkup(createElement(SocialIcon, { kind: 'custom', icon: 'telegram' }));
+  const defaultLink = renderToStaticMarkup(createElement(SocialIcon, { kind: 'custom' }));
+  assert.ok(selected.includes(`d="${customSocialIcons.telegram.path}"`));
+  assert.ok(selected.includes('aria-hidden="true"'));
+  assert.notEqual(defaultLink, selected);
+  assert.match(defaultLink, /m10 13 4-4/);
+});
 test('the internal API authenticates and checks the selected permission before storage, with no arbitrary database keys',async(t)=>{
   const prior=process.env.WEBSITE_BOT_TOKEN;process.env.WEBSITE_BOT_TOKEN='social-test';t.after(()=>{if(prior===undefined)delete process.env.WEBSITE_BOT_TOKEN;else process.env.WEBSITE_BOT_TOKEN=prior;});
   let writes=0;const api=load('app/api/bot/socials/route.ts',{'@/lib/socials-page':{saveSocialsSettings:async()=>{writes++;return {};}}});
@@ -53,5 +84,8 @@ test('the internal API authenticates and checks the selected permission before s
   const body={action:'save-appearance',guildId:actor.discordId,actor,version:'a'.repeat(64),mayEditAppearance:false,appearance:contract.defaultSocialPage.appearance};
   assert.equal((await api.POST(request(body,'wrong'))).status,401);assert.equal((await api.POST(request(body))).status,403);assert.equal(writes,0);
   assert.equal((await api.POST(request({...body,mayEditAppearance:true,config_key:'DB_PASSWORD'}))).status,400);
-  assert.equal((await api.POST(request({...body,mayEditAppearance:true}))).status,200);assert.equal(writes,1);
+  const response = await api.POST(request({...body,mayEditAppearance:true}));
+  assert.equal(response.status,200);assert.equal(writes,1);
+  const { iconOptions } = await response.json();
+  assert.ok(iconOptions.some((icon) => icon.id === 'reddit' && icon.label === 'Reddit' && !Object.hasOwn(icon, 'path')));
 });

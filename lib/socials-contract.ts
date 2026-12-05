@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { configKeys, normalizeConfigValue, type ConfigKey } from "@/lib/site-config-validation";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
+import { customSocialIcons, type CustomSocialIcon } from "@/lib/social-icons";
 
 export const socialPlatforms = ["instagram", "youtube", "tiktok", "twitch", "discord"] as const;
 export const platformKeys: Record<typeof socialPlatforms[number], ConfigKey> = { instagram: "social.instagram", youtube: "social.youtube", tiktok: "social.tiktok", twitch: "social.twitch", discord: "discord.invite" };
@@ -23,8 +24,10 @@ export const socialAppearanceSchema = z.object({
 export const socialLinkSchema = z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/),
   kind: z.enum(["website", ...socialPlatforms, "custom"]), label: text(80).min(1), description: text(160),
   url: z.string().max(512).nullable(), visible: z.boolean(), featured: z.boolean(),
+  icon: z.custom<CustomSocialIcon>((value) => typeof value === "string" && Object.hasOwn(customSocialIcons, value), "Choose an available link icon.").optional(),
 }).strict().superRefine((link, ctx) => {
   if (["website", "custom"].includes(link.kind) ? !link.url || !publicUrl(link.url) : link.url !== null) ctx.addIssue({ code: "custom", path: ["url"], message: "Use a public HTTPS destination for website/custom links; social destinations are managed by platform." });
+  if (link.icon && link.kind !== "custom") ctx.addIssue({ code: "custom", path: ["icon"], message: "Icon selection is available for custom links." });
 });
 export const socialLinksSchema = z.array(socialLinkSchema).max(30).refine((links) => new Set(links.map((l) => l.id)).size === links.length, "Link IDs must be unique.")
   .refine((links) => new Set(links.filter((l) => socialPlatforms.includes(l.kind as typeof socialPlatforms[number])).map((l) => l.kind)).size === links.filter((l) => socialPlatforms.includes(l.kind as typeof socialPlatforms[number])).length, "Each social platform can appear once.");

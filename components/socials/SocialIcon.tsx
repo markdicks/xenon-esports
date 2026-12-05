@@ -1,4 +1,6 @@
-export function SocialIcon({ kind }: { kind: string }) {
+import { customSocialIcons, type CustomSocialIcon } from "@/lib/social-icons";
+
+export function SocialIcon({ kind, icon }: { kind: string; icon?: CustomSocialIcon }) {
   const paths: Record<string, React.ReactNode> = {
     instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r=".6" fill="currentColor" /></>,
     youtube: <><rect x="2" y="5" width="20" height="14" rx="4" /><path d="m10 9 5 3-5 3Z" fill="currentColor" stroke="none" /></>,
@@ -8,5 +10,8 @@ export function SocialIcon({ kind }: { kind: string }) {
     website: <><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></>,
     custom: <><path d="m10 13 4-4m-6 6-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" /></>,
   };
-  return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[kind] || paths.custom}</svg>;
+  const selected = icon && customSocialIcons[icon];
+  return <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {selected ? <path d={selected.path} fill={selected.filled ? "currentColor" : undefined} stroke={selected.filled ? "none" : undefined} /> : paths[kind] || paths.custom}
+  </svg>;
 }
