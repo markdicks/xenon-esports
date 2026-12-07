@@ -37,8 +37,8 @@ export default async function EventsPage() {
           <p className="mt-4 max-w-3xl leading-7 text-steel">{valorant ? "Sign up solo or enter a full or partial roster. You or your captain must be in Xenon Discord." : event.settings.description}</p>
           <dl className="mt-6 grid gap-5 text-sm sm:grid-cols-2">{fields.map(([label, value]) => <div key={label}><dt className="font-bold text-white">{label}</dt><dd className="mt-2 text-steel">{value}</dd></div>)}</dl>
           {valorant ? <><div className="mt-6 flex flex-wrap gap-3">
-            <Button href={valorantTeamSignupPath}>{signup.open ? "Sign up for Valorant" : "Signup details"}</Button>
-            <Button href="/events/valorant/pre-show" variant="secondary">1v1 pre-show interest</Button>
+            <Button href={valorantTeamSignupPath}>{signup.open ? "Sign up for the 5v5" : "5v5 signup details"}</Button>
+            <Link href="/events/valorant/pre-show" className="collaboration-text-link">Separate 1v1 pre-show</Link>
           </div><Link href="/events/valorant" className="collaboration-text-link mt-3">Xenon x PPP: full Valorant event details<span aria-hidden="true"> &rarr;</span></Link><EventCollaborators eventId={event.id} /></>
             : <p className="mt-6 max-w-3xl text-sm leading-7 text-steel">{event.settings.participation}</p>}
           {event.settings.links.length ? <div className="mt-5 flex flex-wrap gap-5">{event.settings.links.map((link) => <a key={link.url} href={link.url} target="_blank" rel="noreferrer" className="text-sm font-bold text-ion hover:underline">{link.label}</a>)}</div> : null}

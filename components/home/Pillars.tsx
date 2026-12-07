@@ -1,27 +1,23 @@
-import type { Pillar } from "@/types";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SectionHeading } from "@/components/ui/SectionHeading";
 import { getStaffRoles } from "@/lib/discord-roster";
 
-const pillars: Pillar[] = [
+const pillars = [
   {
-    eyebrow: "01",
-    title: "Competitive discipline",
+    title: "Play competitively",
     description:
-          "Teams get structure, leadership and consistent standards before announcements.",
+      "We’re bringing players together, getting to know how they play and building our competitive teams.",
   },
   {
-    eyebrow: "02",
-    title: "Creator momentum",
+    title: "Make something",
     description:
-          "Creators and content are built around people, stories and repeatable formats.",
+      "Stream, cast, edit or tell stories about the games and people you enjoy following.",
   },
   {
-    eyebrow: "03",
-    title: "Community trust",
+    title: "Find your people",
     description:
-          "Members can see what Xenon is building, where it is going and how to take part.",
+      "Join other gamers for a chat, an event or a game together.",
   },
 ];
 
@@ -37,9 +33,8 @@ export function Pillars() {
     <section id="pillars" className="px-5 py-20 sm:px-8">
       <div className="mx-auto max-w-7xl">
         <SectionHeading
-          eyebrow="Operating pillars"
-          title="Three lanes, one return."
-          description="Xenon is active now: aligning competitive ambition, creator energy and a community people can join before launch."
+          eyebrow="Xenon Esports"
+          title="Find what you enjoy."
         />
         <div className="grid gap-4 md:grid-cols-3">
           {pillars.map((pillar) => (
@@ -47,10 +42,7 @@ export function Pillars() {
               key={pillar.title}
               className="rounded-lg border border-white/12 bg-white/[0.045] p-6 transition duration-300 hover:-translate-y-1 hover:border-ion/60 hover:shadow-signal"
             >
-              <p className="font-display text-sm font-black text-volt">
-                {pillar.eyebrow}
-              </p>
-              <h3 className="mt-5 font-display text-2xl font-bold text-white">
+              <h3 className="font-display text-2xl font-bold text-white">
                 {pillar.title}
               </h3>
               <p className="mt-4 leading-7 text-steel">{pillar.description}</p>

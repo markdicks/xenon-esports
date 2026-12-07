@@ -1,8 +1,11 @@
 import { ContactForm } from "./ContactForm";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { contactCategories } from "@/data/contact-categories";
 
-export default function ContactPage() {
+export default async function ContactPage({ searchParams }: { searchParams: Promise<{ category?: string | string[] }> }) {
+  const { category } = await searchParams;
+  const initialCategory = typeof category === "string" ? contactCategories.find((name) => name.toLowerCase() === category.toLowerCase()) : undefined;
   return (
     <main className="xenon-shell min-h-screen">
       <Navbar />
@@ -13,16 +16,15 @@ export default function ContactPage() {
               Contact
             </p>
             <h1 className="mt-3 font-display text-4xl font-black leading-tight text-white sm:text-6xl">
-              Send Xenon a signal.
+              Get in touch with Xenon.
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-steel sm:text-lg">
-              Use this form for partnerships, business, media and general
-              enquiries. To join, compete, create or help, start at Get Involved.
+              Tell us what you have in mind for a partnership, business or media enquiry. If you just have a question, you’re welcome here too.
             </p>
           </div>
 
           <p className="mb-6 text-center text-sm text-steel"><a className="font-bold text-ion underline-offset-4 hover:underline" href="/join">Get involved with Xenon</a></p>
-          <ContactForm />
+          <ContactForm initialCategory={initialCategory} />
         </div>
       </section>
       <Footer />

@@ -9,11 +9,11 @@ export async function FollowTheRebuild() {
       <div className="mx-auto max-w-7xl">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-display text-xs font-bold uppercase tracking-[0.34em] text-ion">Follow the rebuild</p>
+            <p className="font-display text-xs font-bold uppercase tracking-[0.34em] text-ion">Xenon socials</p>
             <h2 className="mt-3 font-display text-3xl font-black text-white sm:text-5xl">Keep Xenon in your feed.</h2>
           </div>
           <p className="max-w-xl text-sm leading-6 text-steel sm:text-right">
-            Streams, short-form, longer stories and community updates will all point back to the work behind the January return.
+            Find Xenon’s streams, clips and community updates on the channels you already use.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

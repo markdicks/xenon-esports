@@ -18,11 +18,12 @@ export function nextHomepageEvent(events: PublicEvent[], now = Date.now()) {
   if (next.id === valorantEventId) {
     const date = valorantTournamentDate(startsAt, tournament);
     return {
+      id: next.id,
       title: "Xenon x PPP VALORANT Tournament",
       detail: startsAt && tournament ? `${date} · Starts ${valorantScheduleTime(startsAt)}` : date,
       href: "/events/valorant",
     };
   }
-  return { title: next.settings.name, detail: startsAt ? valorantScheduleTime(startsAt) : null,
+  return { id: next.id, title: next.settings.name, detail: startsAt ? valorantScheduleTime(startsAt) : null,
     href: next.id === rocketLeagueEventId ? "/events#rocket-league" : "/events" };
 }

@@ -82,9 +82,12 @@ access to a shared category.
 Apply `sql/008_discord_meetings.sql` before enabling the bot's
 `WEBSITE_MEETINGS_CATEGORY_ID`. Bookings reuse the existing pool and internal
 `WEBSITE_BOT_TOKEN`; no new public credentials or MySQL settings are required.
-Contact submissions now require a Discord username or user ID, as staff and
-interest forms already did. Successful form inserts remain independent of bot
-availability.
+Partnership and business enquiries can leave Discord blank for a manual email
+reply. The existing contact notification includes the reply address and goes to
+the staff configured for that category. An email-only enquiry has no automatic
+meeting invitation, so those staff members need to follow up by email. Other
+contact enquiries, staff applications and interest forms require a Discord
+username or user ID. Form inserts remain independent of bot availability.
 
 The bot selects managers through the same per-form/per-contact-category routing,
 then creates a durable, idempotent booking through `/api/bot/meetings`. Participants

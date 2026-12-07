@@ -17,21 +17,19 @@ export async function CommunityProgress({ valorantEvent }: { valorantEvent: Prom
         <div className="mx-auto max-w-7xl">
           <h2 id="road-underway" className="max-w-4xl font-display text-3xl font-black leading-tight text-white sm:text-5xl">What we’re working on</h2>
           <p className="mt-4 max-w-3xl leading-7 text-steel">
-            We’re reviewing applications, developing our Rocket League programmes and preparing December community events.
-            We’re also speaking with other organisations about ways to work together.
+            We’re meeting new players and creators, developing our Rocket League teams and getting ready for December’s community events.
           </p>
-          {rosters.length ? (
-            <ul className="mt-6 flex flex-wrap gap-x-7 gap-y-1 text-sm font-bold text-ion">
+            <ul className="mt-4 flex flex-wrap gap-x-7 gap-y-1 text-sm font-bold text-ion">
               {rosters.map((opportunity) => <li key={opportunity.id}>
-                <Link href={opportunityHref(opportunity)} className="inline-flex min-h-11 items-center hover:underline">{opportunity.title} interest</Link>
+                <Link href={opportunityHref(opportunity)} className="inline-flex min-h-11 items-center hover:underline">Express interest in the {opportunity.title}</Link>
               </li>)}
+              <li><Link href="/collaborations#partner-with-xenon" className="inline-flex min-h-11 items-center gap-2 text-steel hover:text-ion hover:underline">Partner with Xenon <span aria-hidden="true">→</span></Link></li>
             </ul>
-          ) : null}
           <div className="mt-7 rounded-lg border border-white/12 bg-white/[0.04] p-5 sm:p-6">
             <div className="grid gap-5 lg:grid-cols-2 lg:items-end">
               <div>
-                <h3 className="font-display text-xl font-black text-white">December Valorant · Xenon x PPP</h3>
-                <p className="mt-2 text-sm leading-6 text-steel">Sign up solo or bring a full or partial team. A separate 1v1 pre-show has six places.</p>
+                <h3 className="font-display text-xl font-black text-white">Xenon x PPP Valorant 5v5</h3>
+                <p className="mt-2 text-sm leading-6 text-steel">Enter the 5v5 tournament solo or with up to five starters. The six-player 1v1 pre-show has its own interest form.</p>
               </div>
               <ValorantEventActions event={valorant} />
             </div>

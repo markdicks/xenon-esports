@@ -23,7 +23,7 @@ export default async function InterestPage({ searchParams }: InterestPageProps) 
         <div className="mx-auto max-w-3xl">
           <p className="font-display text-xs font-bold uppercase tracking-[0.34em] text-ion">A quick introduction</p>
           <h1 className="mt-3 font-display text-4xl font-black leading-tight text-white sm:text-6xl">Tell us what interests you.</h1>
-          <p className="mt-4 text-base leading-7 text-steel sm:text-lg">A few details are enough to start. You can leave the longer answers blank, and you don&apos;t need to pick a role.</p>
+          <p className="mt-4 text-base leading-7 text-steel sm:text-lg">Choose what interests you and tell us how to reach you on Discord. Share as much or as little about yourself as you like.</p>
           {opportunity ? <aside className="mt-6 border-l-2 border-ion/60 pl-4">
             <p className="font-bold text-white">{opportunity.title}</p>
             <p className="mt-1 text-sm leading-6 text-steel">{opportunity.formHint}</p>

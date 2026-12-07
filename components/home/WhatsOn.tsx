@@ -1,4 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
+import { collaboratorsForEvent } from "@/data/collaborations";
 import { publishedArticle } from "@/data/news";
 import { rocketLeagueEventId, type PublicEvent } from "@/lib/community-contract";
 import { publicCommunityEvent } from "@/lib/community-events";
@@ -29,7 +31,11 @@ export async function WhatsOn({ valorantEvent }: { valorantEvent: Promise<Public
 
   const event = nextHomepageEvent(await Promise.all([valorantEvent, publicCommunityEvent(rocketLeagueEventId, false)]));
   if (event) {
+    const partner = collaboratorsForEvent(event.id)[0];
     return <>
+      {partner && <Image src={partner.artwork} alt="" width={1920} height={396}
+        sizes="(min-width: 1280px) 490px, (min-width: 1024px) 42vw, calc(100vw - 88px)"
+        className="mb-5 h-auto w-full rounded-md border border-white/15" />}
       <p className="mb-3 text-sm font-bold text-ion">Next event</p>
       <h3 className={titleStyle}>{event.title}</h3>
       {event.detail && <p className="mt-3 text-sm leading-6 text-steel">{event.detail}</p>}

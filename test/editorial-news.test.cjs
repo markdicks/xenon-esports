@@ -72,7 +72,7 @@ test("roster CTAs point to the existing interest form using only supported inter
   }
 });
 
-test("Valorant news renders active links only for open actions and reports actual stored counts when closed", () => {
+test("Valorant news distinguishes 5v5 signup from 1v1 interest and retains recorded results", () => {
   const { defaultEvents, valorantEventId } = load("lib/community-contract.ts");
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const { ValorantEventActions } = load("components/events/ValorantEventActions.tsx", {
@@ -81,12 +81,14 @@ test("Valorant news renders active links only for open actions and reports actua
   const event = { id: valorantEventId, available: true, settings: { ...defaultEvents[valorantEventId].settings, pollOpen: true, registrationOpen: true },
     results: { total: 13, votes: { "skirmish-2v2": 3, "standard-5v5": 10 } } };
   const html = (overrides = {}) => renderToStaticMarkup(createElement(ValorantEventActions, { event: { ...event, ...overrides }, showResults: true }));
-  assert.match(html(), /href="\/events\/valorant\/vote">Vote Now/);
-  assert.match(html(), /href="\/events\/valorant\/pre-show">Register Interest/);
+  assert.match(html(), /href="\/events\/valorant\/signup">5v5 tournament signup/);
+  assert.match(html(), /href="\/events\/valorant\/vote">Vote on the format/);
+  assert.match(html(), /href="\/events\/valorant\/pre-show">Register 1v1 pre-show interest/);
   const closed = html({ settings: { ...event.settings, status: "closed" } });
-  assert.doesNotMatch(closed, /Vote Now|Register Interest/);
+  assert.doesNotMatch(closed, /Vote on the format|Register 1v1 pre-show interest/);
+  assert.match(closed, /href="\/events\/valorant\/pre-show">1v1 pre-show details/);
   assert.match(closed, /3 votes/);
   assert.match(closed, /10 votes/);
   assert.match(closed, /href="\/events\/valorant">Event details/);
-  assert.doesNotMatch(html({ available: false }), /0 votes|3 votes|10 votes|Vote Now|Register Interest/);
+  assert.doesNotMatch(html({ available: false }), /0 votes|3 votes|10 votes|Vote on the format|Register 1v1 pre-show interest/);
 });

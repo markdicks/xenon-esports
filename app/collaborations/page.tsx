@@ -3,10 +3,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { Button } from "@/components/ui/Button";
 import { collaborators } from "@/data/collaborations";
 import { AwarenessBadge } from "@/components/collaborations/AwarenessBadge";
 import { publicCommunityEvents } from "@/lib/community-events";
+import { partnershipEnquiryPath } from "@/data/contact-categories";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -20,9 +20,13 @@ export default async function CollaborationsPage() {
   const events = await publicCommunityEvents();
   return <main className="xenon-shell min-h-screen"><Navbar />
     <section className="px-5 py-12 sm:px-8 sm:py-16"><div className="mx-auto max-w-7xl">
-      <p className="collaboration-eyebrow">People / organisations / shared events</p>
       <h1 className="mt-4 font-display text-4xl font-black leading-tight text-white sm:text-6xl">Collaborations.</h1>
-      <p className="mt-5 max-w-2xl text-lg leading-8 text-steel">Different communities, something shared. Meet the people and organisations we work with, and see the events behind each collaboration.</p>
+      <p className="mt-5 max-w-2xl text-lg leading-8 text-steel">Meet the people we work with and see what we’re building together. If you have a sponsorship or collaboration idea, we’d love to hear it.</p>
+      <section id="partner-with-xenon" aria-labelledby="partnership-heading" className="mt-9 scroll-mt-32 rounded-lg border border-white/15 bg-white/[0.04] p-6 sm:p-8">
+        <h2 id="partnership-heading" className="font-display text-2xl font-black text-white">Partner with Xenon</h2>
+        <p className="mt-3 max-w-3xl text-sm leading-7 text-steel">We’re open to discussing sponsorships, co-hosted esports events and projects that bring gaming communities together. Tell us who you are, what you’d like to work on and when you have in mind.</p>
+        <Link href={partnershipEnquiryPath} className="collaboration-text-link mt-3">Make a partnership enquiry <span aria-hidden="true">→</span></Link>
+      </section>
       <div className="mt-10 divide-y divide-white/10">{collaborators.map((partner) => <article key={partner.slug} className="pb-10">
         <div className="collaboration-directory-banner"><Image src={partner.artwork} alt={partner.artworkAlt} width={1920} height={396} sizes="(max-width: 1280px) 100vw, 1280px" /><div><p className="collaboration-eyebrow">Event collaborator / South Africa</p><h2 className="mt-3 font-display text-3xl font-black leading-tight text-white sm:text-4xl">{partner.name}</h2><p className="mt-3 text-sm text-white/80">{partner.slogan}.</p><AwarenessBadge partner={partner} /></div></div>
         <div className="grid gap-8 border-b border-white/10 py-7 md:grid-cols-[1fr_1.2fr]"><div><p className="max-w-lg leading-7 text-steel">{partner.focus} Xenon and {partner.shortName} are working together on the Valorant community event.</p><Link className="collaboration-text-link mt-4" href={`/collaborations/${partner.slug}`}>About {partner.shortName}<span aria-hidden="true"> &rarr;</span></Link></div><div><h3 className="text-xs font-bold uppercase text-steel">Events together</h3><ul className="mt-3 divide-y divide-white/10">{partner.events.map((shared) => {
@@ -31,6 +35,5 @@ export default async function CollaborationsPage() {
           return <li key={shared.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><Link href={shared.href} className="min-h-11 max-w-sm content-center font-bold text-white hover:text-ion">{shared.name}<span aria-hidden="true"> &rarr;</span></Link><span className="collaboration-status">{status}</span></li>;
         })}</ul></div></div>
       </article>)}</div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-5 border-t border-white/10 pt-8"><div><h2 className="font-display text-2xl font-black text-white">Build something with Xenon.</h2><p className="mt-3 text-sm leading-7 text-steel">For event collaborations, partnerships or community projects, start a conversation.</p></div><Button href="/contact">Contact Xenon</Button></div>
     </div></section><Footer /></main>;
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { interestAreas } from "@/data/interest-areas";
+import { allowsEmailFollowUp } from "@/data/contact-categories";
 
 const optionalEmail = z.preprocess(
   (value) => (typeof value === "string" ? value.trim() || undefined : value),
@@ -54,11 +55,15 @@ export const staffApplicationSchema = z.object({
 
 export const contactSubmissionSchema = z.object({
   name: requiredShortText("Name"),
-  discordUsername: requiredShortText("Discord username or user ID", 120),
+  discordUsername: optionalShortText("Discord username or user ID", 120),
   email: z.string().trim().email("Enter a valid email address.")
     .max(255, "Email must contain no more than 255 characters."),
   subject: requiredShortText("Subject"),
   message: requiredLongText("Message"),
+}).superRefine((enquiry, context) => {
+  if (!enquiry.discordUsername && !allowsEmailFollowUp(enquiry.subject)) {
+    context.addIssue({ code: "custom", path: ["discordUsername"], message: "Enter your Discord username or user ID so we can follow up." });
+  }
 });
 
 export const interestSubmissionSchema = z.object({

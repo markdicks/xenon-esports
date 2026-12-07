@@ -64,6 +64,26 @@ test("a fully filled short enquiry saves without the hidden 20-character limit",
   assert.match(inserts[0].sql, /VALUES \(\?, \?, \?, \?, \?, \?\)/);
 });
 
+test("partnership and business enquiries can be sent with a reply email and no Discord account", async () => {
+  const { submitContactForm, inserts } = fixture();
+  for (const subject of ["Partnerships", "Business"]) {
+    const form = contactForm();
+    form.delete("discordUsername");
+    form.set("subject", subject);
+    const response = await handleFormSubmission(formRequest(form), submitContactForm);
+    assert.equal(response.status, 200);
+    assert.deepEqual(inserts.at(-1).values, ["XEN-CON-A7K42P", "A", null, "a@example.com", subject, "Hi"]);
+  }
+
+  const general = contactForm();
+  general.delete("discordUsername");
+  general.set("subject", "General enquiry");
+  const response = await handleFormSubmission(formRequest(general), submitContactForm);
+  assert.equal(response.status, 400);
+  assert.ok((await response.json()).fieldErrors.discordUsername);
+  assert.equal(inserts.length, 2);
+});
+
 test("filled short staff answers and blank optional fields save with the acknowledgement", async () => {
   const { submitStaffApplication, inserts } = fixture();
   const response = await handleFormSubmission(formRequest(staffForm()), submitStaffApplication);

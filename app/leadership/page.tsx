@@ -22,7 +22,7 @@ export default async function LeadershipPage({ searchParams }: { searchParams: P
           <div className="max-w-3xl">
             <p className="font-display text-xs font-bold uppercase tracking-[0.34em] text-ion">Leadership</p>
             <h1 className="mt-4 font-display text-5xl font-black leading-none text-white sm:text-7xl">{pillarsOnly ? <>Six pillars.<br /><span className="text-volt">One Xenon.</span></> : "The people steering the return."}</h1>
-            <p className="mt-6 text-lg leading-8 text-steel">{pillarsOnly ? "Explore the six leadership portfolios and the responsibilities connecting Xenon's competitive, creator and community work." : <>Leadership assignments are read from Xenon&apos;s Discord server. When a role changes there, this page updates without a hard-coded team list.</>}</p>
+            <p className="mt-6 text-lg leading-8 text-steel">{pillarsOnly ? "See what each of Xenon's six teams looks after and how their work fits together." : "Meet the people responsible for our teams, content and community."}</p>
           </div>
           <nav aria-label="Leadership views" className="mt-8 inline-flex max-w-full flex-wrap gap-1 rounded-lg border border-white/15 bg-black/25 p-1">
             <Link href="/leadership" aria-current={!pillarsOnly ? "page" : undefined} className={`rounded-md px-5 py-3 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ion ${pillarsOnly ? "text-steel hover:text-white" : "bg-volt text-carbon"}`}>Leadership team</Link>

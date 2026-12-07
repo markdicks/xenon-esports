@@ -37,6 +37,7 @@ test("the homepage panel prefers live creators, then the next event, then a publ
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const { WhatsOn } = load("components/home/WhatsOn.tsx", {
     "next/link": { default: anchor }, "@/components/ui/Button": { Button: anchor },
+    "next/image": { default: (props) => createElement("img", props) },
     "@/lib/twitch-live": { getLiveCreators: async () => streams },
     "@/lib/community-events": { publicCommunityEvent: async () => { eventReads++; return otherEvent; } },
     "@/data/news": { publishedArticle: () => ({ title: "Meet the Team Behind Xenon", slug: "meet-the-team-behind-xenon", summary: "Meet our community leads." }) },
@@ -45,7 +46,13 @@ test("the homepage panel prefers live creators, then the next event, then a publ
   assert.match(await markup(valorant), /href="https:\/\/www\.twitch\.tv\/xenoncreator"/);
   assert.equal(eventReads, 0);
   streams = [];
-  assert.match(await markup(valorant), /Next event[\s\S]*href="\/events\/valorant"/);
+  const confirmed = await markup(valorant);
+  assert.match(confirmed, /Next event[\s\S]*href="\/events\/valorant"/);
+  assert.match(confirmed, /src="\/collaborations\/ppp\/xenon-ppp-banner\.png" alt=""/);
+  assert.match(confirmed, /Starts 12 December at \d{2}:\d{2} SAST/);
+  const dateOnly = await markup(event(valorantEventId, { tournament }));
+  assert.match(dateOnly, /11\s*[–-]\s*12 December/);
+  assert.doesNotMatch(dateOnly, /Starts|SAST/);
   otherEvent = event(rocketLeagueEventId, { status: "closed" });
   assert.match(await markup(event(valorantEventId, { status: "planning" })), /Community spotlight[\s\S]*href="\/updates\/meet-the-team-behind-xenon"/);
 });

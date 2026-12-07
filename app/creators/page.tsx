@@ -13,8 +13,8 @@ export default function CreatorsPage() {
         <div className="mx-auto max-w-7xl">
           <div className="max-w-3xl">
             <p className="font-display text-xs font-bold uppercase tracking-[0.34em] text-ion">Creators</p>
-            <h1 className="mt-4 font-display text-5xl font-black leading-none text-white sm:text-7xl">Creators who make the rebuild visible.</h1>
-            <p className="mt-6 text-lg leading-8 text-steel">A Xenon creator helps turn the organisation&apos;s games, people and progress into stories the community can follow.</p>
+            <h1 className="mt-4 font-display text-5xl font-black leading-none text-white sm:text-7xl">Create with Xenon.</h1>
+            <p className="mt-6 text-lg leading-8 text-steel">If you stream, cast matches, edit videos or want to learn, tell us what you enjoy making and how you’d like to get involved.</p>
           </div>
           <div className="mt-12 grid gap-4 lg:grid-cols-2">
             <article className="rounded-lg bg-white/[0.04] p-7 ring-1 ring-white/10"><p className="font-display text-xs font-bold uppercase tracking-[0.22em] text-ion">What Xenon provides</p><ul className="mt-6 space-y-4">{provides.map((item) => <li key={item} className="flex gap-3 leading-7 text-steel"><span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-ion" />{item}</li>)}</ul></article>

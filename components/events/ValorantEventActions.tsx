@@ -13,10 +13,10 @@ export function ValorantEventActions({ event, showResults = false }: { event: Pu
     <div className="space-y-3">
       {event.available ? (
         <p className="text-sm leading-6 text-steel">
-          {voting ? "Voting is open." : "Voting is closed."}{" "}
-          {registration ? "Pre-show registration is open." : "Pre-show registration is closed."}
+          {voting ? "Format voting is open. " : ""}
+          {registration ? "1v1 pre-show interest is open." : "1v1 pre-show interest is closed."}
         </p>
-      ) : <p className="text-sm leading-6 text-steel">Live voting and registration status is temporarily unavailable.</p>}
+      ) : <p className="text-sm leading-6 text-steel">Voting and 1v1 pre-show status are temporarily unavailable.</p>}
       {results ? (
         <dl className="grid max-w-xl gap-3 sm:grid-cols-2" aria-label="Recorded format vote results">
           {pollChoices.map((choice) => {
@@ -29,9 +29,9 @@ export function ValorantEventActions({ event, showResults = false }: { event: Pu
         </dl>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Button href={valorantTeamSignupPath}>5v5 team signup</Button>
-        {voting ? <Button href="/events/valorant/vote" variant="secondary">Vote Now</Button> : null}
-        {registration ? <Button href="/events/valorant/pre-show" variant="secondary">Register Interest</Button> : null}
+        <Button href={valorantTeamSignupPath}>5v5 tournament signup</Button>
+        {voting ? <Link href="/events/valorant/vote" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">Vote on the format</Link> : null}
+        <Link href="/events/valorant/pre-show" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">{registration ? "Register 1v1 pre-show interest" : "1v1 pre-show details"}</Link>
         <Link href="/events/valorant" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">Event details</Link>
       </div>
     </div>

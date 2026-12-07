@@ -3,6 +3,8 @@
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import type { SubmissionResult } from "@/lib/form-results";
 import { submitForm } from "@/lib/submit-form";
+import { allowsEmailFollowUp, contactCategories, type ContactCategory } from "@/data/contact-categories";
+import { DISCORD_INVITE_URL } from "@/lib/public-links";
 
 const inputClass =
   "mt-2 w-full rounded-md border border-white/12 bg-black/35 px-4 py-3 text-white outline-none transition placeholder:text-steel/55 focus:border-ion focus:ring-2 focus:ring-ion/25";
@@ -27,22 +29,28 @@ function Field({
   );
 }
 
-export function ContactForm() {
+export function ContactForm({ initialCategory }: { initialCategory?: ContactCategory }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<SubmissionResult | null>(null);
+  const [subject, setSubject] = useState<string>(initialCategory ?? "");
+  const [sentViaDiscord, setSentViaDiscord] = useState(false);
+  const emailAllowed = allowsEmailFollowUp(subject);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isPending) return;
     const formData = new FormData(event.currentTarget);
+    const viaDiscord = Boolean(String(formData.get("discordUsername") ?? "").trim());
     setResult(null);
     startTransition(async () => {
       const nextResult = await submitForm("/api/contact", formData);
       setResult(nextResult);
 
       if (nextResult.success) {
+        setSentViaDiscord(viaDiscord);
         formRef.current?.reset();
+        setSubject(initialCategory ?? "");
       }
     });
   }
@@ -58,7 +66,9 @@ export function ContactForm() {
             Your public reference is{" "}
             <span className="font-bold text-white">{result.reference}</span>.
           </p>
-          <p className="mt-3 text-sm leading-6 text-steel">Check your Discord DMs for a private meeting availability link from the Xenon bot.</p>
+          <p className="mt-3 text-sm leading-6 text-steel">{sentViaDiscord
+            ? "Look out for a private Discord message if the team needs to arrange a meeting."
+            : "The team can follow up at the email address you provided."}</p>
         </div>
       ) : null}
 
@@ -71,7 +81,7 @@ export function ContactForm() {
           </p>
           <p className="mt-2 text-steel">
             {result.error === "database"
-              ? "The form reached the server, but the database insert failed. Please try again in a moment."
+              ? "We couldn’t save your enquiry. Your message is still here, so you can try again in a moment."
               : result.error === "network"
                 ? "We could not confirm that your enquiry was received. Check your connection before trying again. Your form has been kept."
                 : "Please correct the following fields and submit again."}
@@ -101,15 +111,23 @@ export function ContactForm() {
           aria-hidden="true"
         />
 
+        <Field label="What’s your enquiry about?" name="subject">
+          <select id="subject" name="subject" className={inputClass} value={subject} onChange={(event) => setSubject(event.target.value)} required>
+            <option value="" disabled>Select a category</option>
+            {contactCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+          </select>
+        </Field>
+
         <div className="grid gap-5 md:grid-cols-2">
           <Field label="Name" name="name">
-            <input id="name" name="name" className={inputClass} maxLength={160} required />
+            <input id="name" name="name" className={inputClass} maxLength={160} autoComplete="name" required />
           </Field>
           <Field label="Email" name="email">
             <input
               id="email"
               name="email"
               type="email"
+              autoComplete="email"
               maxLength={255}
               className={inputClass}
               required
@@ -117,25 +135,20 @@ export function ContactForm() {
           </Field>
         </div>
 
-        <Field label="Discord username or user ID" name="discordUsername">
+        <Field label="Discord username or user ID" name="discordUsername" required={!emailAllowed}>
           <input
             id="discordUsername"
             name="discordUsername"
             maxLength={120}
-            required
+            autoComplete="nickname"
+            aria-describedby="contact-follow-up"
+            required={!emailAllowed}
             className={inputClass}
           />
         </Field>
-        <p className="text-sm leading-6 text-steel">Join the Xenon Discord and allow direct messages. Our bot will send a private link to arrange a 30-minute meeting.</p>
-
-        <Field label="Category" name="subject">
-          <select id="subject" name="subject" className={inputClass} defaultValue="" required>
-            <option value="" disabled>Select a category</option>
-            {['Partnerships', 'Business', 'Media', 'General enquiry'].map((category) => (
-              <option key={category} value={category}>{category}</option>
-            ))}
-          </select>
-        </Field>
+        <p id="contact-follow-up" className="text-sm leading-6 text-steel">{emailAllowed
+          ? "Prefer email? Leave Discord blank so the team can reply to the email address you provide."
+          : <>To receive follow-up, <a className="font-bold text-ion underline underline-offset-4" href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer">join Xenon Discord</a> and allow direct messages.</>}</p>
 
         <Field label="Message" name="message">
           <textarea

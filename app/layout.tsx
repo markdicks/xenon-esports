@@ -3,16 +3,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://xenonesports.online"),
-  title: "Xenon Esports — January 2027",
+  title: "Xenon Esports | Play, create and belong",
   description:
-    "Xenon Esports is actively building toward its January 2027 return through competitive teams, creators, content and community.",
+    "Xenon Esports brings together competitive players, creators and a gaming community. Find a way to get involved today as we prepare for our January 2027 return.",
   icons: {
     icon: "/favicon.svg",
   },
   openGraph: {
-    title: "Xenon Esports — January 2027",
+    title: "Xenon Esports | Play, create and belong",
     description:
-      "Competitive teams, creators, content and community — actively building toward Xenon's January 2027 return.",
+      "An esports organisation for competitive players, creators and anyone who loves games. Get involved with Xenon today.",
     type: "website",
   },
 };

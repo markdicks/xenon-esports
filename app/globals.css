@@ -20,6 +20,11 @@ html {
   scroll-behavior: smooth;
 }
 
+:where(a, summary):focus-visible {
+  outline: 2px solid #4fffd8;
+  outline-offset: 3px;
+}
+
 body {
   min-height: 100vh;
   margin: 0;
