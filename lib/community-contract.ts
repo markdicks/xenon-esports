@@ -4,6 +4,7 @@ export const eventIds = ["valorant-december-2026", "rocket-league-december-2026"
 export const eventIdSchema = z.enum(eventIds);
 export type EventId = z.infer<typeof eventIdSchema>;
 export const valorantEventId = eventIds[0];
+export const rocketLeagueEventId = eventIds[1];
 export const pollChoices = [
   { id: "skirmish-2v2", title: "2v2 Skirmish", description: "Smaller teams, with best-of-three (BO3) series." },
   { id: "standard-5v5", title: "5v5 Standard Tournament", description: "A traditional community tournament with full teams of five." },

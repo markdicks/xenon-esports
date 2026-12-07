@@ -4,11 +4,11 @@ import { ValorantEventActions } from "@/components/events/ValorantEventActions";
 import { collaborators } from "@/data/collaborations";
 import { isEditorialReview, newsDate, visibleNews } from "@/data/news";
 import { opportunityHref } from "@/data/recruitment-opportunities";
-import { editorialValorantEvent } from "@/lib/editorial-events";
+import type { PublicEvent } from "@/lib/community-contract";
 import { visibleOpportunities } from "@/lib/recruitment-opportunities";
 
-export async function CommunityProgress() {
-  const valorant = await editorialValorantEvent(false);
+export async function CommunityProgress({ valorantEvent }: { valorantEvent: Promise<PublicEvent> }) {
+  const valorant = await valorantEvent;
   const rosters = visibleOpportunities().filter(({ id }) => id === "rocket-league-roster" || id === "valorant-roster");
 
   return (
