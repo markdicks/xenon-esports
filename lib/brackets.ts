@@ -96,11 +96,12 @@ export async function appendTournamentEntrant(c: PoolConnection, currentId: stri
 }
 
 export async function recordTournamentPlacement(c: PoolConnection, id: string, actor: Actor,
-  placement: { teamReference: string; soloReference: string; seedName: string | null }) {
+  placement: { teamReference: string; seedName: string | null } & ({ soloReference: string } | { soloReferences: string[] })) {
+  const { seedName, ...detail } = placement;
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
   if (published || Object.keys(state.scores).length) fail("Solo placements are locked once the bracket is shared or scores are recorded.");
-  if (placement.seedName) await seedTournamentTeam(c, id, state, placement.seedName, actor);
-  await audit(c, id, actor, "solo_player_assigned", null, { teamReference: placement.teamReference, soloReference: placement.soloReference });
+  if (seedName) await seedTournamentTeam(c, id, state, seedName, actor);
+  await audit(c, id, actor, "soloReferences" in placement ? "team_created_from_solos" : "solo_player_assigned", null, detail);
 }
 
 export async function changeTournamentIntake(c: PoolConnection, id: string, open: boolean, actor: Actor) {

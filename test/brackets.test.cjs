@@ -110,6 +110,39 @@ test("solo placement accepts only authenticated staff context and registration r
   assert.equal((await request(body)).status, 200);
   assert.deepEqual(calls, [[actorId, body.teamReference, body.soloReference]]);
 });
+test("staff can list unassigned solos and create a team only from distinct references with a selected captain", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "TEST team builder secret";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const calls = [];
+  const [solo, captain] = ["XEN-VAL-000000000001", "XEN-VAL-000000000002"];
+  const route = load("app/api/bot/brackets/route.ts", { "@/lib/valorant-teams": {
+    async listValorantSoloOptions(guild, team, search, after) {
+      calls.push([guild, team, search, after]);
+      return { players: [], next: null };
+    },
+    async createValorantTeamFromSolos(who, input) {
+      calls.push([who.actorId, input.teamName, input.soloReferences, input.captainReference]);
+      return { reference: captain, seeded: false };
+    },
+  } });
+  const body = { ...actor, access: true, action: "create-team-from-solos", teamName: "  New team  ", soloReferences: [solo, captain], captainReference: captain };
+  const request = (input, auth = true) => route.POST(new Request("https://xenon.test/api/bot/brackets", {
+    method: "POST", headers: auth ? { authorization: "Bearer TEST team builder secret" } : {}, body: JSON.stringify(input),
+  }));
+  assert.equal((await request(body, false)).status, 401);
+  for (const invalid of [{ access: false }, { teamName: "" }, { soloReferences: [] }, { soloReferences: [captain, captain] },
+    { captainReference: "XEN-VAL-000000000009" }, { seeded: true }]) {
+    assert.equal((await request({ ...body, ...invalid })).status, 400);
+  }
+  assert.deepEqual(calls, []);
+  const listing = await request({ ...actor, access: true, action: "solo-options", search: "example", after: 25 });
+  assert.equal(listing.status, 200);
+  const created = await request(body);
+  assert.equal(created.status, 201);
+  assert.deepEqual(await created.json(), { reference: captain, seeded: false });
+  assert.deepEqual(calls, [[actor.guildId, undefined, "example", 25], [actorId, "New team", [solo, captain], captain]]);
+});
 test("public API has no write handler, disables indexing/caching and rechecks link access before returning 304", async () => {
   const f = fixture(); let b = (await f.create()).bracket; b = (await f.change(b, { action: "sharing", enabled: true })).bracket;
   const route = load("app/api/brackets/[id]/route.ts", { "@/lib/brackets": f.api });

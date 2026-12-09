@@ -27,6 +27,13 @@ export const teamLogoMaxBytes = 512 * 1024;
 export const teamLogoTypes = ["image/png", "image/jpeg", "image/webp"] as const;
 export const valorantStarters = 5;
 export const valorantSignupReference = z.string().regex(/^XEN-VAL-[A-F0-9]{12}$/);
+const teamName = z.string().trim().max(80).regex(new RegExp(String.raw`^[^\p{C}]*$`, "u"));
+export const staffValorantTeamSchema = z.object({
+  teamName: teamName.min(1),
+  soloReferences: z.array(valorantSignupReference).min(1).max(valorantStarters),
+  captainReference: valorantSignupReference,
+}).refine(({ soloReferences, captainReference }) => new Set(soloReferences).size === soloReferences.length && soloReferences.includes(captainReference));
+export type StaffValorantTeamInput = z.infer<typeof staffValorantTeamSchema>;
 export const staffCheckInReason = z.string().trim().min(3).max(250);
 export const checkInReminderResult = z.enum(["sent", "failed", "unconfirmed"]);
 export const signupContactNote = z.string().trim().max(350);
@@ -68,7 +75,7 @@ export const teamLogoSchema = z.object({
 
 export const teamSignupSchema = z.object({
   entryType: z.enum(["solo", "team"]).default("team"),
-  teamName: z.string().trim().max(80).regex(new RegExp(String.raw`^[^\p{C}]*$`, "u")).default(""),
+  teamName: teamName.default(""),
   players: z.array(teamPlayerSchema).min(1, "Enter at least one player.").max(valorantStarters, "Enter up to five starters."),
   substitute: teamPlayerSchema.nullable().default(null),
   captainIndex: z.number().int().min(0).max(valorantStarters - 1),
@@ -104,6 +111,7 @@ const storedRoster = z.object({
   players: z.array(storedPlayer).min(1).max(valorantStarters),
   substitute: storedPlayer.nullable(),
   assignedTo: valorantSignupReference.optional(),
+  staffCreation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   contactNote: signupContactNote.optional(),
   detailsRevision: z.string().uuid().optional(),
   checkIn: z.object({

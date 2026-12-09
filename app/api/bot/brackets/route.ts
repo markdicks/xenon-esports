@@ -4,8 +4,8 @@ import { botStorageFailure } from "@/lib/bot-api-errors";
 import { bracketConfigSchema, bracketId, matchId, seriesScoreSchema, tournamentSetupSchema } from "@/lib/bracket-contract";
 import { eventIdSchema } from "@/lib/community-contract";
 import { bracketDetail, changeBracket, createBracket, listBrackets } from "@/lib/brackets";
-import { checkInReminderResult, staffCheckInReason, valorantSignupReference } from "@/lib/valorant-team-contract";
-import { assignValorantSolo, listValorantSoloOptions, listValorantTeams, setValorantTeamIntake, valorantTeamDetail } from "@/lib/valorant-teams";
+import { checkInReminderResult, staffCheckInReason, staffValorantTeamSchema, valorantSignupReference } from "@/lib/valorant-team-contract";
+import { assignValorantSolo, createValorantTeamFromSolos, listValorantSoloOptions, listValorantTeams, setValorantTeamIntake, valorantTeamDetail } from "@/lib/valorant-teams";
 import { claimValorantReminder, finishValorantReminder, overrideValorantCheckIn } from "@/lib/valorant-operations";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +21,9 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...target, action: z.literal("tournament-configure"), config: tournamentSetupSchema, confirmReset: z.boolean().default(false) }).strict(),
   z.object({ ...actor, action: z.literal("teams"), after: cursor, awaitingCheckIn: z.boolean().default(false) }).strict(),
   z.object({ ...actor, action: z.literal("team"), reference: valorantSignupReference }).strict(),
-  z.object({ ...actor, action: z.literal("solo-options"), teamReference: valorantSignupReference, search: z.string().trim().max(80).default(""), after: cursor }).strict(),
+  z.object({ ...actor, action: z.literal("solo-options"), teamReference: valorantSignupReference.optional(), search: z.string().trim().max(80).default(""), after: cursor }).strict(),
   z.object({ ...actor, action: z.literal("assign-solo"), teamReference: valorantSignupReference, soloReference: valorantSignupReference }).strict(),
+  staffValorantTeamSchema.safeExtend({ ...actor, action: z.literal("create-team-from-solos") }).strict(),
   z.object({ ...actor, action: z.literal("check-in-override"), reference: valorantSignupReference, revision: z.string().uuid().nullable(), checked: z.boolean(), reason: staffCheckInReason }).strict(),
   z.object({ ...actor, action: z.literal("claim-check-in-reminder"), reference: valorantSignupReference }).strict(),
   z.object({ ...actor, action: z.literal("finish-check-in-reminder"), reference: valorantSignupReference, attempt: z.string().uuid(), status: checkInReminderResult }).strict(),
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     if (v.action === "team") return json(await valorantTeamDetail(v.guildId, v.reference));
     if (v.action === "solo-options") return json(await listValorantSoloOptions(v.guildId, v.teamReference, v.search, v.after));
     if (v.action === "assign-solo") return json(await assignValorantSolo(v, v.teamReference, v.soloReference));
+    if (v.action === "create-team-from-solos") return json(await createValorantTeamFromSolos(v, v), 201);
     if (v.action === "check-in-override") return json(await overrideValorantCheckIn(v, v.reference, v.revision, v.checked, v.reason));
     if (v.action === "claim-check-in-reminder") return json(await claimValorantReminder(v, v.reference));
     if (v.action === "finish-check-in-reminder") return json(await finishValorantReminder(v, v.reference, v.attempt, v.status));
