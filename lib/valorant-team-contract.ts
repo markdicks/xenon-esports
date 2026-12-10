@@ -47,6 +47,9 @@ export const staffValorantTeamSchema = z.object({
 export type StaffValorantTeamInput = z.infer<typeof staffValorantTeamSchema>;
 export const staffCheckInReason = z.string().trim().min(3).max(250);
 export const checkInReminderResult = z.enum(["sent", "failed", "unconfirmed"]);
+export const valorantWithdrawalStatus = z.enum(["withdrawn", "cancelled", "not-participating"]);
+export const valorantWithdrawalReason = z.string().trim().max(250);
+export type ValorantWithdrawalStatus = z.infer<typeof valorantWithdrawalStatus>;
 export const signupContactNote = z.string().trim().max(350);
 export const discordId = z.string().regex(/^\d{17,20}$/);
 export const captainDiscordSchema = z.string().trim().max(32).transform((value) => {
@@ -125,6 +128,9 @@ const storedRoster = z.object({
   staffCreation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   contactNote: signupContactNote.optional(),
   detailsRevision: z.string().uuid().optional(),
+  withdrawal: z.object({
+    status: valorantWithdrawalStatus, reason: valorantWithdrawalReason, at: z.iso.datetime(),
+  }).strict().optional(),
   checkIn: z.object({
     revision: z.string().uuid(), checkedAt: z.iso.datetime().nullable(),
     source: z.enum(["captain", "staff"]), reason: staffCheckInReason.nullable(),
@@ -142,7 +148,7 @@ export function decodeValorantRoster(value: unknown): ValorantRoster {
 
 export function valorantRosterSummary(roster: ValorantRoster) {
   return { entryType: roster.entryType, starterCount: roster.players.length,
-    seeded: roster.entryType === "team" && roster.players.length === valorantStarters, hasSubstitute: Boolean(roster.substitute) };
+    seeded: !roster.withdrawal && roster.entryType === "team" && roster.players.length === valorantStarters, hasSubstitute: Boolean(roster.substitute) };
 }
 
 export function valorantCheckInStatus(roster: ValorantRoster) {

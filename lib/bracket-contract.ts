@@ -16,11 +16,11 @@ export type BracketConfig = z.infer<typeof bracketConfigSchema>;
 export const matchId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export const seriesScoreSchema = z.object({ a: z.number().int().min(0).max(5).nullable(), b: z.number().int().min(0).max(5).nullable() }).strict();
 export type SeriesScore = z.infer<typeof seriesScoreSchema>;
-export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; acceptingTeams?: boolean; listOnEventPage?: boolean };
+export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[] };
 type Source = { seed: number } | { winner: string } | { loser: string };
 export type MatchDefinition = { id: string; label: string; lane: "upper" | "lower" | "final"; round: number; number: number; bestOf: number; a: Source; b: Source; reset?: true };
 export type Entrant = { id: string; seed: number; name: string };
-export type ResolvedMatch = MatchDefinition & { needed: boolean; ready: boolean; autoAdvance: boolean; complete: boolean;
+export type ResolvedMatch = MatchDefinition & { needed: boolean; ready: boolean; autoAdvance: boolean; withdrawal: boolean; complete: boolean;
   teamA: Entrant | null; teamB: Entrant | null; sourceA: string; sourceB: string; score: SeriesScore; winner: Entrant | null; loser: Entrant | null };
 const w = (id: string): Source => ({ winner: id }), l = (id: string): Source => ({ loser: id }), seed = (value: number): Source => ({ seed: value });
 export function seedOrder(size: number): number[] {
@@ -85,6 +85,7 @@ export function bracketMatches(config: BracketConfig): MatchDefinition[] {
 }
 export function resolveBracket(state: BracketState) {
   const definitions = bracketMatches(state), resolved = new Map<string, ResolvedMatch>();
+  const withdrawn = new Set(state.withdrawnSeeds);
   const source = (value: Source) => {
     if ("seed" in value) {
       const name = state.entrants[value.seed - 1];
@@ -97,25 +98,35 @@ export function resolveBracket(state: BracketState) {
   };
   for (const definition of definitions) {
     const a = source(definition.a), b = source(definition.b), gf = resolved.get("gf");
-    const needed = !definition.reset || Boolean(gf?.complete && gf.winner?.id === gf.teamB?.id);
-    const ready = needed && a.ready && b.ready, autoAdvance = ready && (!a.team || !b.team);
+    const needed = !definition.reset || Boolean(gf?.winner && !gf.autoAdvance && gf.winner.id === gf.teamB?.id);
+    const ready = needed && a.ready && b.ready;
     const score = state.scores[definition.id] || { a: null, b: null }, need = Math.ceil(definition.bestOf / 2);
     const scored = ready && Boolean(a.team && b.team) && score.a !== null && score.b !== null
       && ((score.a === need && score.b < need) || (score.b === need && score.a < need));
-    const winner = autoAdvance ? a.team || b.team : scored ? (score.a === need ? a.team : b.team) : null;
+    // Keep played results (including the original opponents) when a team later withdraws.
+    const withdrawnA = !scored && a.team !== null && withdrawn.has(a.team.seed);
+    const withdrawnB = !scored && b.team !== null && withdrawn.has(b.team.seed);
+    const teamA = withdrawnA ? null : a.team, teamB = withdrawnB ? null : b.team;
+    const autoAdvance = ready && (!teamA || !teamB);
+    const winner = autoAdvance ? teamA || teamB : scored ? (score.a === need ? a.team : b.team) : null;
     const loser = scored ? (score.a === need ? b.team : a.team) : null;
-    resolved.set(definition.id, { ...definition, needed, ready, autoAdvance, complete: autoAdvance || scored, teamA: a.team, teamB: b.team,
-      sourceA: a.label, sourceB: b.label, score, winner, loser });
+    resolved.set(definition.id, { ...definition, needed, ready, autoAdvance, withdrawal: withdrawnA || withdrawnB, complete: autoAdvance || scored, teamA, teamB,
+      sourceA: withdrawnA ? "Withdrawn" : a.label, sourceB: withdrawnB ? "Withdrawn" : b.label, score, winner, loser });
   }
   const matches = Array.from(resolved.values()), gf = resolved.get("gf"), reset = resolved.get("gr");
-  const champion = state.format === "single" ? matches.at(-1)!.winner : gf?.complete ? (gf.winner?.id === gf.teamA?.id ? gf.winner : reset?.winner || null) : null;
+  const champion = state.format === "single" ? matches.at(-1)!.winner
+    : gf?.complete ? (gf.autoAdvance || gf.winner?.id === gf.teamA?.id ? gf.winner : reset?.winner || null) : null;
   return { matches, champion };
 }
 export const bracketStateSchema = baseConfig.extend({
   scores: z.record(matchId, seriesScoreSchema).default({}), acceptingTeams: z.boolean().optional(),
   listOnEventPage: z.boolean().optional(),
+  withdrawnSeeds: z.array(z.number().int().positive()).optional(),
 }).superRefine((state, ctx) => {
   validateEntrants(state, ctx);
+  if (state.withdrawnSeeds?.some((seed) => !state.entrants[seed - 1])) {
+    ctx.addIssue({ code: "custom", message: "A withdrawn seed must belong to a registered team.", path: ["withdrawnSeeds"] });
+  }
   if (state.acceptingTeams === undefined ? state.entrants.length > 32 : state.format === "rsc-six") {
     ctx.addIssue({ code: "custom", message: "Invalid bracket format or seed count.", path: ["entrants"] });
   }
@@ -138,11 +149,25 @@ export function applyBracketScore(state: BracketState, id: string, score: Series
   if ((score.a !== null && score.a > need) || (score.b !== null && score.b > need) || (score.a === need && score.b === need)) throw Object.assign(Error(`Use scores from 0 to ${need}; both sides cannot win the series.`), { status: 400 });
   const next = structuredClone(state), cleared: string[] = [];
   if (score.a === null && score.b === null) delete next.scores[id]; else next.scores[id] = score;
-  for (const previous of before.matches) {
-    if (previous.id === id || !next.scores[previous.id]) continue;
+  if (next.scores[id] && resolveBracket(next).matches.find((item) => item.id === id)?.withdrawal) {
+    throw Object.assign(Error("Clear both scores or keep a completed result for a withdrawn team."), { status: 409 });
+  }
+  clearChangedMatchScores(before.matches, next, cleared, id);
+  return { state: bracketStateSchema.parse(next), cleared };
+}
+
+function clearChangedMatchScores(before: ResolvedMatch[], next: BracketState, cleared: string[], edited?: string) {
+  const identities = (match: ResolvedMatch) => [match.needed, match.ready, match.teamA?.id || null, match.teamB?.id || null].join(":");
+  for (const previous of before) {
+    if (previous.id === edited || !next.scores[previous.id]) continue;
     const current = resolveBracket(next).matches.find((item) => item.id === previous.id)!;
-    const identities = (value: ResolvedMatch) => [value.needed, value.ready, value.teamA?.id || null, value.teamB?.id || null].join(":");
     if (identities(previous) !== identities(current)) { delete next.scores[previous.id]; cleared.push(previous.id); }
   }
+}
+
+export function withdrawBracketSeed(state: BracketState, seed: number) {
+  const next = structuredClone(state), cleared: string[] = [];
+  next.withdrawnSeeds = Array.from(new Set([...(next.withdrawnSeeds ?? []), seed]));
+  clearChangedMatchScores(resolveBracket(state).matches, next, cleared);
   return { state: bracketStateSchema.parse(next), cleared };
 }

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import sharp from "sharp";
-import { appendTournamentEntrant, changeTournamentIntake, recordTournamentPlacement } from "@/lib/brackets";
+import { appendTournamentEntrant, changeTournamentIntake, recordTournamentPlacement, recordTournamentWithdrawal } from "@/lib/brackets";
 import { tournamentCheckInWindow, tournamentRegistrationAllowed, valorantEventId } from "@/lib/community-contract";
 import { communityEventTransaction, communityRateLimit, decodeEventSettings } from "@/lib/community-events";
 import { communityError, communityHash } from "@/lib/community-security";
@@ -9,7 +9,7 @@ import { getDbPool } from "@/lib/db";
 import { captainVerifierConfigured } from "@/lib/valorant-captain";
 import {
   decodeValorantRoster, normalizeTeamIdentity, teamLogoMaxBytes, valorantCheckInStatus, valorantRosterSummary, valorantStarters,
-  type StaffValorantTeamInput, type ValorantRoster, type ValorantTeamInput, type VerifiedCaptain,
+  type StaffValorantTeamInput, type ValorantRoster, type ValorantTeamInput, type ValorantWithdrawalStatus, type VerifiedCaptain,
 } from "@/lib/valorant-team-contract";
 import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
 
@@ -18,6 +18,10 @@ type SignupIdentity = { voterHash: string; networkHash: string };
 type StaffActor = { guildId: string; actorId: string; actorName: string };
 const closedEvent = (status: string) => status === "closed" || status === "complete";
 const playerKey = (riotId: string) => communityHash(`valorant-team-player:${normalizeTeamIdentity(riotId)}`);
+
+function requireParticipatingTeam(roster: ValorantRoster) {
+  if (roster.withdrawal) communityError("An organiser removed this team from the tournament. Contact staff if you need help.");
+}
 
 async function reservedPlayerKeys(db: Pick<PoolConnection, "execute">, bracketId: string, keys: string[]) {
   if (!keys.length) return new Set<string>();
@@ -82,7 +86,9 @@ async function existingSignup(db: Pick<PoolConnection, "execute">, requestId: st
   if (rows[0].submitter_hash !== voterHash || rows[0].payload_hash !== payloadHash) {
     communityError("This signup request was already used. Refresh to start another signup.");
   }
-  return { reference: String(rows[0].reference_code), ...valorantRosterSummary(decodeValorantRoster(rows[0].roster)) };
+  const roster = decodeValorantRoster(rows[0].roster);
+  requireParticipatingTeam(roster);
+  return { reference: String(rows[0].reference_code), ...valorantRosterSummary(roster) };
 }
 
 export async function prepareTeamSignup(input: ValorantTeamInput, payloadHash: string, identity: SignupIdentity) {
@@ -142,6 +148,7 @@ export async function registerValorantTeam(input: ValorantTeamInput, captain: Ve
           communityError("This Discord account already has a signup. Use the browser that submitted it or contact the organisers.");
         }
         const previousRoster = decodeValorantRoster(previous.roster);
+        requireParticipatingTeam(previousRoster);
         if (previous.payload_hash === payloadHash) return { reference: String(previous.reference_code), ...valorantRosterSummary(previousRoster) };
         if (previousRoster.assignedTo) communityError("Staff already assigned your solo signup to a team. Contact the organisers to change it.");
         roster.contactNote = previousRoster.contactNote;
@@ -210,6 +217,7 @@ export async function listValorantTeams(guildId: string, after: number | null, a
   const filter = awaitingCheckIn ? `AND (
     (JSON_TYPE(roster) = 'ARRAY' AND JSON_LENGTH(roster) = 5)
     OR (JSON_UNQUOTE(JSON_EXTRACT(roster, '$.entryType')) = 'team' AND JSON_LENGTH(JSON_EXTRACT(roster, '$.players')) = 5))
+    AND JSON_EXTRACT(roster, '$.withdrawal') IS NULL
     AND NULLIF(JSON_UNQUOTE(JSON_EXTRACT(roster, '$.checkIn.checkedAt')), 'null') IS NULL` : "";
   const [teams] = current.bracket_id
     ? await db.execute<RowDataPacket[]>(`SELECT id, reference_code, team_name, captain_username, roster, logo IS NOT NULL AS has_logo
@@ -218,8 +226,9 @@ export async function listValorantTeams(guildId: string, after: number | null, a
   const entries = teams.slice(0, 25).map((row) => {
     const roster = decodeValorantRoster(row.roster);
     const summary = valorantRosterSummary(roster);
-    const keys = summary.seeded ? [] : roster.players.filter((player) => !player.soloReference).map((player) => playerKey(player.riotId));
-    return { row, summary, keys, assignedTo: roster.assignedTo, checkedAt: roster.checkIn?.checkedAt ?? null, phase: roster.checkIn?.phase ?? null };
+    const keys = summary.seeded || roster.withdrawal ? [] : roster.players.filter((player) => !player.soloReference).map((player) => playerKey(player.riotId));
+    return { row, summary, keys, assignedTo: roster.assignedTo, checkedAt: roster.checkIn?.checkedAt ?? null,
+      phase: roster.checkIn?.phase ?? null, withdrawalStatus: roster.withdrawal?.status };
   });
   const placed = await reservedPlayerKeys(db, current.bracket_id, Array.from(new Set(entries.flatMap(({ keys }) => keys))));
   return {
@@ -229,8 +238,8 @@ export async function listValorantTeams(guildId: string, after: number | null, a
     deadlinePassed: !closedEvent(settings.status) && !tournamentRegistrationAllowed(settings),
     checkInWindow: tournamentCheckInWindow(settings),
     bracketId: current.bracket_id as string | null,
-    teams: entries.map(({ row, summary, keys, assignedTo, checkedAt, phase }) => ({ reference: String(row.reference_code), name: String(row.team_name),
-      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, assignedTo, checkedAt, phase, placedCount: keys.filter((key) => placed.has(key)).length })),
+    teams: entries.map(({ row, summary, keys, assignedTo, checkedAt, phase, withdrawalStatus }) => ({ reference: String(row.reference_code), name: String(row.team_name),
+      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, assignedTo, checkedAt, phase, withdrawalStatus, placedCount: keys.filter((key) => placed.has(key)).length })),
     next: teams.length > 25 ? Number(teams[24].id) : null,
   };
 }
@@ -244,13 +253,15 @@ export async function valorantTeamDetail(guildId: string, reference: string) {
   if (!row) communityError("Team not found.", 404);
   const roster = decodeValorantRoster(row.roster);
   const summary = valorantRosterSummary(roster);
-  const placed = summary.seeded ? new Set<string>() : await reservedPlayerKeys(db, row.bracket_id,
+  const placed = summary.seeded || roster.withdrawal ? new Set<string>() : await reservedPlayerKeys(db, row.bracket_id,
     roster.players.filter((player) => !player.soloReference).map((player) => playerKey(player.riotId)));
   return { team: {
     reference: String(row.reference_code), name: String(row.team_name), captain: String(row.captain_username), captainId: String(row.captain_id),
     captainIndex: Number(row.captain_index), ...summary, placedCount: placed.size, assignedTo: roster.assignedTo,
-    checkIn: summary.seeded ? valorantCheckInStatus(roster) : null, contactNote: roster.contactNote ?? "",
-    canAssignSolo: roster.entryType === "team" && !summary.seeded && !Number(row.published) && !Number(row.score_count),
+    checkIn: summary.seeded || (roster.withdrawal && roster.checkIn) ? valorantCheckInStatus(roster) : null,
+    contactNote: roster.contactNote ?? "", withdrawal: roster.withdrawal, withdrawalStatus: roster.withdrawal?.status,
+    canWithdraw: roster.entryType === "team" && !roster.withdrawal,
+    canAssignSolo: roster.entryType === "team" && !roster.withdrawal && !summary.seeded && !Number(row.published) && !Number(row.score_count),
     players: roster.players.map((player) => ({ ...player, placed: placed.has(playerKey(player.riotId)) })), substitute: roster.substitute,
     logo: Buffer.isBuffer(row.logo) ? row.logo.toString("base64") : null,
   } };
@@ -266,7 +277,7 @@ export async function listValorantSoloOptions(guildId: string, teamReference: st
   if (teamReference && !targets[0]?.roster) communityError("Team not found.", 404);
   if (!targets[0]) return { players: [], next: null };
   const target = targets[0].roster ? decodeValorantRoster(targets[0].roster) : null;
-  if (target && (target.entryType !== "team" || valorantRosterSummary(target).seeded)) return { players: [], next: null };
+  if (target && (target.entryType !== "team" || target.withdrawal || valorantRosterSummary(target).seeded)) return { players: [], next: null };
   const id = String(targets[0].id);
   const needle = normalizeTeamIdentity(search);
   const [rows] = await db.execute<RowDataPacket[]>(`SELECT id, reference_code, team_name, captain_username, roster
@@ -301,6 +312,7 @@ export async function createValorantTeamFromSolos(actor: StaffActor, input: Staf
     if (rows.length !== soloReferences.length) communityError("One or more solo signups were not found in this tournament.", 404);
     const sources = new Map(rows.map((row) => [String(row.reference_code), decodeValorantRoster(row.roster)]));
     const captain = sources.get(captainReference)!;
+    requireParticipatingTeam(captain);
     if (captain.staffCreation === stamp) return { reference: captainReference, ...valorantRosterSummary(captain) };
     if (closedEvent(event.settings.status)) communityError("This event is closed. Reopen it before creating teams.");
     const players = soloReferences.map((reference) => {
@@ -348,6 +360,7 @@ export async function assignValorantSolo(actor: StaffActor, teamReference: strin
     const target = decodeValorantRoster(team.roster);
     const source = decodeValorantRoster(solo.roster);
     if (target.entryType !== "team" || source.entryType !== "solo") communityError("Choose a solo signup and an incomplete team.");
+    requireParticipatingTeam(target);
     if (source.assignedTo === teamReference && target.players.some((player) => player.soloReference === soloReference)) {
       return { reference: teamReference, ...valorantRosterSummary(target) };
     }
@@ -376,6 +389,42 @@ export async function assignValorantSolo(actor: StaffActor, teamReference: strin
     await c.execute("UPDATE valorant_teams SET roster = ? WHERE bracket_id = ? AND reference_code = ?",
       [JSON.stringify(source), id, soloReference]);
     return { reference: teamReference, ...summary };
+  });
+}
+
+export async function withdrawValorantTeam(actor: StaffActor, reference: string, status: ValorantWithdrawalStatus, reason: string) {
+  await ensureValorantTeamIntake();
+  return communityEventTransaction(valorantEventId, async (c) => {
+    const { bracket_id: id } = await intake(c);
+    const [rows] = await c.execute<RowDataPacket[]>(`SELECT t.team_name, t.roster FROM valorant_teams t
+      JOIN event_brackets b ON b.id = t.bracket_id WHERE t.bracket_id = ? AND b.guild_id = ? AND b.event_id = ? AND t.reference_code = ?`,
+    [id, actor.guildId, valorantEventId, reference]);
+    if (!id || !rows[0]) communityError("Team not found in this tournament.", 404);
+    const roster = decodeValorantRoster(rows[0].roster);
+    if (roster.entryType !== "team") communityError("Only team signups can be withdrawn.");
+    if (roster.withdrawal) return { reference, withdrawal: roster.withdrawal };
+
+    const { seeded } = valorantRosterSummary(roster);
+    await recordTournamentWithdrawal(c, id, actor, { reference, name: String(rows[0].team_name), seeded, status, reason });
+    const players = seeded ? [...roster.players, ...(roster.substitute ? [roster.substitute] : [])]
+      : roster.players.filter((player) => player.soloReference);
+    const keys = players.map((player) => playerKey(player.riotId));
+    if (keys.length) await c.execute(`DELETE FROM valorant_team_players WHERE bracket_id = ? AND player_key IN (${keys.map(() => "?").join(", ")})`, [id, ...keys]);
+
+    const soloReferences = roster.players.flatMap((player) => player.soloReference && player.soloReference !== reference ? [player.soloReference] : []);
+    if (soloReferences.length) {
+      const [solos] = await c.execute<RowDataPacket[]>(`SELECT reference_code, roster FROM valorant_teams
+        WHERE bracket_id = ? AND reference_code IN (${soloReferences.map(() => "?").join(", ")})`, [id, ...soloReferences]);
+      for (const row of solos) {
+        const solo = decodeValorantRoster(row.roster);
+        if (solo.entryType !== "solo" || solo.assignedTo !== reference) continue;
+        delete solo.assignedTo;
+        await c.execute("UPDATE valorant_teams SET roster = ? WHERE bracket_id = ? AND reference_code = ?", [JSON.stringify(solo), id, row.reference_code]);
+      }
+    }
+    roster.withdrawal = { status, reason, at: new Date().toISOString() };
+    await c.execute("UPDATE valorant_teams SET roster = ? WHERE bracket_id = ? AND reference_code = ?", [JSON.stringify(roster), id, reference]);
+    return { reference, withdrawal: roster.withdrawal };
   });
 }
 

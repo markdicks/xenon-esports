@@ -40,6 +40,7 @@ function requireActiveEvent(settings: EventSettings) {
 }
 
 function requireFullTeam(roster: ValorantRoster) {
+  if (roster.withdrawal) communityError("An organiser removed this team from the tournament. Contact staff if you need help.");
   if (!valorantRosterSummary(roster).seeded) communityError("Team check-in requires five starters.");
 }
 
@@ -130,6 +131,7 @@ export function valorantSignupDetails(reference: string, voterHash: string, chan
     if (entry.submitter_hash !== voterHash) communityError("Signup not found.", 404);
     const current = details(entry, roster);
     if (!change) return current;
+    if (roster.withdrawal) communityError("An organiser removed this team from the tournament. Contact staff if you need help.");
     requireActiveEvent(settings);
     if (current.revision !== change.revision) communityError("Signup details changed. Reload them before saving.");
     if (change.trackers.length !== current.players.length) communityError("The roster changed. Reload it before saving.");

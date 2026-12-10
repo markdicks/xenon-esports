@@ -149,6 +149,29 @@ test("staff can list unassigned solos and create a team only from distinct refer
   assert.deepEqual(await created.json(), { reference: captain, seeded: false });
   assert.deepEqual(calls, [[actor.guildId, undefined, "example", 25], [actorId, "New team", [solo, captain], captain]]);
 });
+test("team withdrawal API requires the bot token and server-admin attestation", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "TEST withdrawal secret";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const reference = "XEN-VAL-000000000001", calls = [];
+  const route = load("app/api/bot/brackets/route.ts", { "@/lib/valorant-teams": {
+    async withdrawValorantTeam(who, team, status, reason) {
+      calls.push([who.actorId, team, status, reason]);
+      return { reference, withdrawal: { status } };
+    },
+  } });
+  const body = { ...actor, access: true, action: "withdraw-team", reference, status: "cancelled", reason: "  Captain confirmed  " };
+  const submit = (input, authenticated = true) => route.POST(new Request("https://xenon.test/api/bot/brackets", {
+    method: "POST", headers: authenticated ? { authorization: "Bearer TEST withdrawal secret" } : {}, body: JSON.stringify(input),
+  }));
+  assert.equal((await submit({ ...body, admin: true }, false)).status, 401);
+  assert.equal((await submit(body)).status, 400);
+  assert.equal((await submit({ ...body, admin: false })).status, 400);
+  assert.equal((await submit({ ...body, admin: true, status: "deleted" })).status, 400);
+  assert.deepEqual(calls, []);
+  assert.equal((await submit({ ...body, admin: true })).status, 200);
+  assert.deepEqual(calls, [[actorId, reference, "cancelled", "Captain confirmed"]]);
+});
 test("public API has no write handler, disables indexing/caching and rechecks link access before returning 304", async () => {
   const f = fixture(); let b = (await f.create()).bracket; b = (await f.change(b, { action: "sharing", enabled: true })).bracket;
   const route = load("app/api/brackets/[id]/route.ts", { "@/lib/brackets": f.api });

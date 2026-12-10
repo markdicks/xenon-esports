@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, bracketConfigSchema, bracketStateSchema, resolveBracket, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
+import { applyBracketScore, bracketConfigSchema, bracketStateSchema, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
 import { eventIdSchema, valorantEventId, type EventId } from "@/lib/community-contract";
 import type { z } from "zod";
 
@@ -52,7 +52,13 @@ export async function publicValorantBracketId(): Promise<string | null> {
 export async function listBrackets(guildId: string) {
   await ensureTables();
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE guild_id = ? ORDER BY created_at DESC LIMIT 100", [guildId]);
-  return { brackets: rows.map((row) => { const value = project(row); const entrants = value.state.acceptingTeams === undefined ? value.state.entrants : value.state.entrants.filter(Boolean); return { id: value.id, eventId: value.eventId, name: value.state.name, format: value.state.format, entrants: entrants.length, enabled: value.enabled, revision: value.revision, updatedAt: value.updatedAt, champion: value.champion }; }) };
+  return { brackets: rows.map((row) => {
+    const value = project(row);
+    const withdrawn = new Set(value.state.withdrawnSeeds);
+    const entrants = value.state.acceptingTeams === undefined ? value.state.entrants
+      : value.state.entrants.filter((name, index) => Boolean(name) && !withdrawn.has(index + 1));
+    return { id: value.id, eventId: value.eventId, name: value.state.name, format: value.state.format, entrants: entrants.length, enabled: value.enabled, revision: value.revision, updatedAt: value.updatedAt, champion: value.champion };
+  }) };
 }
 export async function bracketDetail(guildId: string, id: string) {
   await ensureTables();
@@ -110,6 +116,21 @@ export async function recordTournamentPlacement(c: PoolConnection, id: string, a
   if (published || Object.keys(state.scores).length) fail("Solo placements are locked once the bracket is shared or scores are recorded.");
   if (seedName) await seedTournamentTeam(c, id, state, seedName, actor);
   await audit(c, id, actor, "soloReferences" in placement ? "team_created_from_solos" : "solo_player_assigned", null, detail);
+}
+
+export async function recordTournamentWithdrawal(c: PoolConnection, id: string, actor: Actor,
+  team: { reference: string; name: string; seeded: boolean; status: string; reason: string }) {
+  const { state } = await lockTournamentBracket(c, id, actor.guildId);
+  const seed = state.entrants.indexOf(team.name) + 1;
+  if (team.seeded !== Boolean(seed)) fail("The roster and bracket disagree. Reload the team before removing it.");
+  if (!seed) {
+    await audit(c, id, actor, "team_withdrawn", null, team);
+    return;
+  }
+  const result = withdrawBracketSeed(state, seed);
+  await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
+    [JSON.stringify(result.state), randomUUID(), actor.actorId, actor.actorName, id]);
+  await audit(c, id, actor, "team_withdrawn", { seed, scores: state.scores }, { ...team, seed, cleared: result.cleared });
 }
 
 export async function changeTournamentIntake(c: PoolConnection, id: string, open: boolean, actor: Actor) {

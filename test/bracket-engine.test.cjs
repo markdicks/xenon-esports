@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const load = require("./load-typescript.cjs");
-const { bracketConfigSchema, bracketStateSchema, bracketMatches, resolveBracket, applyBracketScore } = load("lib/bracket-contract.ts");
+const { bracketConfigSchema, bracketStateSchema, bracketMatches, resolveBracket, applyBracketScore, withdrawBracketSeed } = load("lib/bracket-contract.ts");
 function config(format = "single", count = 8) { return { name: "TEST bracket", format, entrants: Array.from({ length: count }, (_, i) => `TEST team ${i + 1}`), roundBestOf: 3, finalBestOf: 5 }; }
 const state = (format, count) => ({ ...config(format, count), scores: {} });
 function simulate(initial, pick) {
@@ -70,4 +70,37 @@ test("removing an earlier result also invalidates a completed reset", () => {
 test("configuration restricts formats and sizes and accepts blank seeds but no duplicate names", () => {
   for (const change of [{ entrants: ["A", " a "] }, { entrants: ["Ａ", "A"] }, { format: "round-robin" }, { format: "rsc-six" }, { name: "a\nb" }, { finalBestOf: 4 }]) assert.equal(bracketConfigSchema.safeParse({ ...config(), ...change }).success, false);
   assert.ok(bracketConfigSchema.safeParse({ ...config(), entrants: ["", ""] }).success);
+});
+test("a withdrawal preserves played series and clears only the unfinished series it affects", () => {
+  const state = {
+    name: "Test bracket", format: "single", entrants: ["Alpha", "Bravo", "Charlie", "Delta"],
+    roundBestOf: 1, finalBestOf: 3, acceptingTeams: false,
+    scores: { u1m1: { a: 1, b: 0 }, u1m2: { a: 1, b: 0 }, u2m1: { a: 1, b: 0 } },
+  };
+  const result = withdrawBracketSeed(state, 1);
+  assert.deepEqual(result.state.entrants, state.entrants);
+  assert.deepEqual(result.state.scores, { u1m1: { a: 1, b: 0 }, u1m2: { a: 1, b: 0 } });
+  assert.deepEqual(result.cleared, ["u2m1"]);
+  const { matches, champion } = resolveBracket(result.state);
+  assert.equal(matches[0].winner.name, "Alpha");
+  assert.equal(matches[2].sourceA, "Withdrawn");
+  assert.equal(matches[2].autoAdvance, true);
+  assert.equal(matches[2].withdrawal, true);
+  assert.deepEqual(matches[2].score, { a: null, b: null });
+  assert.equal(champion.name, "Bravo");
+  assert.throws(() => applyBracketScore(result.state, "u2m1", { a: 0, b: 2 }), /Both entrants/);
+  const correction = applyBracketScore(result.state, "u1m1", { a: null, b: null });
+  assert.equal(resolveBracket(correction.state).matches[0].winner.name, "Delta");
+  assert.deepEqual(correction.state.scores, { u1m2: { a: 1, b: 0 } });
+});
+
+test("a lower finalist advances by walkover without forcing a grand-final reset", () => {
+  const state = {
+    name: "Test bracket", format: "double", entrants: ["Alpha", "Bravo"], roundBestOf: 1, finalBestOf: 3,
+    acceptingTeams: false, scores: { u1m1: { a: 2, b: 0 } },
+  };
+  const { matches, champion } = resolveBracket(withdrawBracketSeed(state, 1).state);
+  assert.equal(matches.find((match) => match.id === "gf").autoAdvance, true);
+  assert.equal(matches.find((match) => match.id === "gr").needed, false);
+  assert.equal(champion.name, "Bravo");
 });
