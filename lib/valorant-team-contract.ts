@@ -10,17 +10,16 @@ export function valorantTournamentDate(startsAt: string | null, schedule?: Event
   return startsAt ? new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Johannesburg" }).format(new Date(startsAt)) : "Saturday";
 }
 const sastTime = new Intl.DateTimeFormat("en-ZA", { timeStyle: "short", timeZone: "Africa/Johannesburg" });
-export function valorantScheduleTime(instant: string) {
+const sastDate = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" });
+const sastWeekday = new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Johannesburg" });
+export function valorantScheduleTime(instant: string, includeWeekday = false) {
   const date = new Date(instant);
-  return `${new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" }).format(date)} at ${sastTime.format(date)} SAST`;
+  return `${(includeWeekday ? sastWeekday : sastDate).format(date)} at ${sastTime.format(date)} SAST`;
 }
 export function valorantTournamentTime(settings: EventSettings) {
   if (settings.tournament?.lastDayStartsAt && settings.startsAt) {
-    const day = new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Johannesburg" });
-    return [settings.startsAt, settings.tournament.lastDayStartsAt].map((instant) => {
-      const date = new Date(instant);
-      return `${day.format(date)} at ${sastTime.format(date)} SAST`;
-    }).join(" · ");
+    return [settings.startsAt, settings.tournament.lastDayStartsAt]
+      .map((instant, day) => `Day ${day + 1} · ${valorantScheduleTime(instant, true)}`).join(" · ");
   }
   return settings.tournament && settings.startsAt ? `Starts ${valorantScheduleTime(settings.startsAt)}` : "Time to be announced (SAST)";
 }

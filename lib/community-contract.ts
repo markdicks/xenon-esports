@@ -23,6 +23,7 @@ const tournamentScheduleSchema = z.object({
   firstDay: z.iso.date(), lastDay: z.iso.date(), signupClosesOn: z.iso.date(),
   signupClosesAt: z.iso.datetime().nullable(), checkInOpensAt: z.iso.datetime().nullable(),
   lastDayStartsAt: z.iso.datetime().nullable().optional(),
+  preShowStartsAt: z.iso.datetime().nullable().optional(),
   checkInOnTimeClosesAt: z.iso.datetime().nullable().optional(),
   checkInLateClosesAt: z.iso.datetime().nullable().optional(),
 }).strict().refine((value) => value.firstDay <= value.lastDay && value.signupClosesOn <= value.firstDay, {
@@ -47,6 +48,14 @@ export const eventSettingsSchema = z.object({
   if (tournament.lastDayStartsAt && (startDay !== tournament.firstDay || tournament.lastDay === tournament.firstDay ||
       sastDay(tournament.lastDayStartsAt) !== tournament.lastDay)) {
     ctx.addIssue({ code: "custom", path: ["tournament", "lastDayStartsAt"], message: "Set the first and last starts on their respective SAST tournament dates." });
+  }
+  if (tournament.preShowStartsAt) {
+    const preShowDay = sastDay(tournament.preShowStartsAt);
+    const tournamentStart = preShowDay === startDay ? startsAt
+      : preShowDay === tournament.lastDay ? tournament.lastDayStartsAt : null;
+    if (!tournamentStart || Date.parse(tournament.preShowStartsAt) >= Date.parse(tournamentStart)) {
+      ctx.addIssue({ code: "custom", path: ["tournament", "preShowStartsAt"], message: "Set the pre-show before the confirmed 5v5 start on the same SAST tournament day." });
+    }
   }
   if (startsAt && tournament.signupClosesAt && Date.parse(tournament.signupClosesAt) >= Date.parse(startsAt)) {
     ctx.addIssue({ code: "custom", path: ["tournament", "signupClosesAt"], message: "Registration must close before the tournament starts." });
