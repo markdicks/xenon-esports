@@ -29,7 +29,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...actor, action: z.literal("finish-check-in-reminder"), reference: valorantSignupReference, attempt: z.string().uuid(), status: checkInReminderResult }).strict(),
   z.object({ ...actor, action: z.literal("team-intake"), open: z.boolean() }).strict(),
   z.object({ ...target, action: z.literal("score"), matchId, score: seriesScoreSchema, confirmReset: z.boolean().default(false) }).strict(),
-  z.object({ ...target, action: z.literal("sharing"), enabled: z.boolean() }).strict(),
+  z.object({ ...target, action: z.literal("sharing"), enabled: z.boolean(), listOnEventPage: z.boolean().optional() }).strict(),
   z.object({ ...target, action: z.literal("reset"), confirmed: z.literal(true) }).strict(),
 ]);
 export async function POST(request: Request) {

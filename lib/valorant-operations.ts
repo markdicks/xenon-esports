@@ -51,10 +51,10 @@ async function saveRoster(c: PoolConnection, entry: Entry, roster: ValorantRoste
 export function checkInValorantCaptain(guildId: string, captainId: string) {
   return withEntry({ guildId, captainId }, async ({ c, entry, roster, settings }) => {
     requireFullTeam(roster);
-    if (roster.checkIn?.checkedAt) return { teamName: entry.team_name, checkedAt: roster.checkIn.checkedAt, alreadyRecorded: true };
+    if (roster.checkIn?.checkedAt) return { teamName: entry.team_name, checkedAt: roster.checkIn.checkedAt, phase: roster.checkIn.phase, alreadyRecorded: true };
     const now = Date.now();
     const window = tournamentCheckInWindow(settings, now);
-    if (window.status !== "open") {
+    if (window.status !== "open" && window.status !== "late") {
       const error = window.status === "upcoming" && window.opensAt
         ? `Check-in opens <t:${Math.floor(Date.parse(window.opensAt) / 1000)}:F>.`
         : window.status === "unconfigured" ? "The organisers haven’t opened team check-in yet." : "The check-in window has closed. Contact an organiser if you need help.";
@@ -62,11 +62,12 @@ export function checkInValorantCaptain(guildId: string, captainId: string) {
     }
     const before = roster.checkIn;
     const checkedAt = new Date(now).toISOString();
-    roster.checkIn = { revision: randomUUID(), checkedAt, source: "captain", reason: null };
+    const phase = window.status === "late" ? "late" : "on-time";
+    roster.checkIn = { revision: randomUUID(), checkedAt, source: "captain", reason: null, phase };
     await saveRoster(c, entry, roster);
     await auditTournamentTeam(c, entry.bracket_id, { guildId, actorId: captainId, actorName: entry.captain_username },
       "team_checkin", entry.reference_code, before, roster.checkIn);
-    return { teamName: entry.team_name, checkedAt, alreadyRecorded: false };
+    return { teamName: entry.team_name, checkedAt, phase, alreadyRecorded: false };
   });
 }
 
@@ -90,14 +91,15 @@ export function claimValorantReminder(actor: StaffActor, reference: string) {
     if (roster.reminder) return { status: roster.reminder.status === "claimed" ? "unconfirmed" : roster.reminder.status };
     if (roster.checkIn?.checkedAt) communityError("This team has already checked in.");
     const window = tournamentCheckInWindow(settings);
-    if (!["open", "upcoming"].includes(window.status) || !window.opensAt || !window.closesAt) {
+    if (!["open", "late", "upcoming"].includes(window.status) || !window.opensAt || !window.closesAt) {
       communityError("Set an upcoming or open check-in window before sending a reminder.");
     }
     const attempt = randomUUID();
     roster.reminder = { attempt, status: "claimed", at: new Date().toISOString() };
     await saveRoster(c, entry, roster);
     await auditTournamentTeam(c, entry.bracket_id, actor, "checkin_reminder", reference, null, { attempt, status: "claimed" });
-    return { status: "claimed", attempt, captainId: entry.captain_id, opensAt: window.opensAt, closesAt: window.closesAt };
+    return { status: "claimed", attempt, captainId: entry.captain_id, opensAt: window.opensAt, closesAt: window.closesAt,
+      onTimeClosesAt: window.onTimeClosesAt };
   });
 }
 

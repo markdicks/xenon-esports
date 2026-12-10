@@ -8,7 +8,7 @@ import { valorantEventId } from "@/lib/community-contract";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
 import { EventCollaborators } from "@/components/collaborations/EventCollaborators";
 import { publicTeamSignupStatus } from "@/lib/valorant-teams";
-import { valorantTeamSignupPath, valorantTournamentDate, valorantTournamentTime } from "@/lib/valorant-team-contract";
+import { valorantTeamSignupPath, valorantTournamentSchedule } from "@/lib/valorant-team-contract";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "December Community Events | Xenon Esports",
@@ -21,7 +21,7 @@ export default async function EventsPage() {
   return <main className="xenon-shell min-h-screen"><Navbar /><section className="px-5 py-14 sm:px-8 sm:py-20"><div className="mx-auto max-w-7xl"><p className="font-display text-xs font-bold uppercase text-ion">December 2026 / Community</p><h1 className="mt-4 font-display text-5xl font-black leading-tight text-white sm:text-7xl">Xenon community events.</h1>
     <div className="mt-12 divide-y divide-white/10 border-t border-white/10">{events.map((event) => {
       const valorant = event.id === valorantEventId;
-      const date = valorant ? `${valorantTournamentDate(event.settings.startsAt, event.settings.tournament)} · ${valorantTournamentTime(event.settings)}`
+      const date = valorant ? valorantTournamentSchedule(event.settings)
         : event.settings.startsAt ? `${new Intl.DateTimeFormat("en-ZA", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(event.settings.startsAt))} SAST (UTC+2)` : "To be confirmed";
       const fields = [
         ["Date / time", date],

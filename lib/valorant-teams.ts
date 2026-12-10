@@ -219,7 +219,7 @@ export async function listValorantTeams(guildId: string, after: number | null, a
     const roster = decodeValorantRoster(row.roster);
     const summary = valorantRosterSummary(roster);
     const keys = summary.seeded ? [] : roster.players.filter((player) => !player.soloReference).map((player) => playerKey(player.riotId));
-    return { row, summary, keys, assignedTo: roster.assignedTo, checkedAt: roster.checkIn?.checkedAt ?? null };
+    return { row, summary, keys, assignedTo: roster.assignedTo, checkedAt: roster.checkIn?.checkedAt ?? null, phase: roster.checkIn?.phase ?? null };
   });
   const placed = await reservedPlayerKeys(db, current.bracket_id, Array.from(new Set(entries.flatMap(({ keys }) => keys))));
   return {
@@ -229,8 +229,8 @@ export async function listValorantTeams(guildId: string, after: number | null, a
     deadlinePassed: !closedEvent(settings.status) && !tournamentRegistrationAllowed(settings),
     checkInWindow: tournamentCheckInWindow(settings),
     bracketId: current.bracket_id as string | null,
-    teams: entries.map(({ row, summary, keys, assignedTo, checkedAt }) => ({ reference: String(row.reference_code), name: String(row.team_name),
-      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, assignedTo, checkedAt, placedCount: keys.filter((key) => placed.has(key)).length })),
+    teams: entries.map(({ row, summary, keys, assignedTo, checkedAt, phase }) => ({ reference: String(row.reference_code), name: String(row.team_name),
+      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, assignedTo, checkedAt, phase, placedCount: keys.filter((key) => placed.has(key)).length })),
     next: teams.length > 25 ? Number(teams[24].id) : null,
   };
 }

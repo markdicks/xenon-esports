@@ -53,6 +53,12 @@ test("sharing is reversible and public reads omit guild, actor and audit data", 
   await f.change(enabled.bracket, { action: "sharing", enabled: false }); assert.equal(await f.api.publicBracket(b.id), null);
   assert.deepEqual(f.data().history.map((v) => v.operation), ["created", "sharing", "sharing"]);
 });
+test("standalone brackets cannot be listed on the tournament event page", async () => {
+  const f = fixture();
+  const { bracket } = await f.create();
+  await assert.rejects(f.change(bracket, { action: "sharing", enabled: true, listOnEventPage: true }), /published Valorant team bracket/);
+  assert.equal(await f.api.publicBracket(bracket.id), null);
+});
 test("public read does not initialise schema, and a missing table is indistinguishable from a missing bracket", async () => {
   const f = fixture({ missing: true }); assert.equal(await f.api.publicBracket("a".repeat(24)), null);
   assert.equal(f.calls.length, 1); assert.ok(!f.calls.some(([sql]) => /CREATE|LIMIT 0/.test(sql)));

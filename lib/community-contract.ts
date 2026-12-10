@@ -22,6 +22,9 @@ function sastDay(iso: string) {
 const tournamentScheduleSchema = z.object({
   firstDay: z.iso.date(), lastDay: z.iso.date(), signupClosesOn: z.iso.date(),
   signupClosesAt: z.iso.datetime().nullable(), checkInOpensAt: z.iso.datetime().nullable(),
+  lastDayStartsAt: z.iso.datetime().nullable().optional(),
+  checkInOnTimeClosesAt: z.iso.datetime().nullable().optional(),
+  checkInLateClosesAt: z.iso.datetime().nullable().optional(),
 }).strict().refine((value) => value.firstDay <= value.lastDay && value.signupClosesOn <= value.firstDay, {
   message: "The registration deadline must be on or before the first tournament day, and the last day must follow the first.",
 }).refine((value) => !value.signupClosesAt || sastDay(value.signupClosesAt) === value.signupClosesOn, {
@@ -41,10 +44,22 @@ export const eventSettingsSchema = z.object({
   if (startDay !== null && (startDay < tournament.firstDay || startDay > tournament.lastDay)) {
     ctx.addIssue({ code: "custom", path: ["startsAt"], message: "The confirmed start must fall within the event dates in SAST." });
   }
+  if (tournament.lastDayStartsAt && (startDay !== tournament.firstDay || tournament.lastDay === tournament.firstDay ||
+      sastDay(tournament.lastDayStartsAt) !== tournament.lastDay)) {
+    ctx.addIssue({ code: "custom", path: ["tournament", "lastDayStartsAt"], message: "Set the first and last starts on their respective SAST tournament dates." });
+  }
   if (startsAt && tournament.signupClosesAt && Date.parse(tournament.signupClosesAt) >= Date.parse(startsAt)) {
     ctx.addIssue({ code: "custom", path: ["tournament", "signupClosesAt"], message: "Registration must close before the tournament starts." });
   }
-  if (startsAt && tournament.checkInOpensAt && Date.parse(tournament.checkInOpensAt) >= Date.parse(startsAt) - 3600000) {
+  const { checkInOpensAt, checkInOnTimeClosesAt, checkInLateClosesAt } = tournament;
+  if (checkInOnTimeClosesAt || checkInLateClosesAt) {
+    if (!startsAt || !checkInOpensAt || !checkInOnTimeClosesAt || !checkInLateClosesAt ||
+        Date.parse(checkInOpensAt) >= Date.parse(checkInOnTimeClosesAt) ||
+        Date.parse(checkInOnTimeClosesAt) >= Date.parse(checkInLateClosesAt) ||
+        Date.parse(checkInLateClosesAt) >= Date.parse(startsAt)) {
+      ctx.addIssue({ code: "custom", path: ["tournament", "checkInLateClosesAt"], message: "Set check-in opening, on-time cutoff and late cutoff in order before the first start." });
+    }
+  } else if (startsAt && checkInOpensAt && Date.parse(checkInOpensAt) >= Date.parse(startsAt) - 3600000) {
     ctx.addIssue({ code: "custom", path: ["tournament", "checkInOpensAt"], message: "Check-in must open before the cutoff, one hour before the tournament starts." });
   }
 });
@@ -52,11 +67,14 @@ export type EventSettings = z.infer<typeof eventSettingsSchema>;
 
 export function tournamentCheckInWindow(settings: EventSettings, now = Date.now()) {
   const opensAt = settings.tournament?.checkInOpensAt ?? null;
-  const closesAt = settings.tournament && settings.startsAt ? new Date(Date.parse(settings.startsAt) - 3600000).toISOString() : null;
+  const onTimeClosesAt = settings.tournament?.checkInOnTimeClosesAt ?? null;
+  const closesAt = settings.tournament?.checkInLateClosesAt ||
+    (settings.tournament && settings.startsAt ? new Date(Date.parse(settings.startsAt) - 3600000).toISOString() : null);
   const status = ["closed", "complete"].includes(settings.status) ? "closed"
     : !opensAt || !closesAt ? "unconfigured"
-    : now < Date.parse(opensAt) ? "upcoming" : now >= Date.parse(closesAt) ? "closed" : "open";
-  return { opensAt, closesAt, status };
+    : now < Date.parse(opensAt) ? "upcoming" : now >= Date.parse(closesAt) ? "closed"
+    : onTimeClosesAt && now >= Date.parse(onTimeClosesAt) ? "late" : "open";
+  return { opensAt, closesAt, onTimeClosesAt, status };
 }
 
 export function tournamentRegistrationAllowed(settings: EventSettings, now = Date.now()) {

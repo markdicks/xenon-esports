@@ -1,0 +1,35 @@
+html:has(.obs-overlay), body:has(.obs-overlay) { background: transparent; overflow: hidden; }
+.obs-overlay {
+  --obs-padding: clamp(12px, 4vmin, 44px);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  align-content: end;
+  padding: var(--obs-padding);
+  color: #f1fffc;
+  font: 700 clamp(12px, 2.05vmin, 25px)/1.2 system-ui, sans-serif;
+}
+.obs-overlay h1 { color: #fff; font-size: clamp(21px, 4vmin, 54px); overflow-wrap: anywhere; }
+.obs-waiting, .obs-board-header, .obs-match, .obs-champion {
+  background: #08151b;
+  border: 1px solid #326965;
+  border-radius: .65em;
+}
+.obs-waiting { width: fit-content; padding: .85em 1.2em; }
+.obs-waiting p, .obs-board-header p, .obs-champion { color: #8bf2da; }
+.obs-board { width: min(100%, 1520px); }
+.obs-board-header { display: flex; align-items: start; justify-content: space-between; gap: 1em; padding: .72em 1em; }
+.obs-page-count { flex: none; color: #b2ccc9; font-size: .78em; }
+.obs-matches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; margin-top: .5em; }
+.obs-match { min-width: 0; padding: .58em .78em; }
+.obs-match header, .obs-match footer { color: #b2ccc9; font-size: .76em; }
+.obs-match header, .obs-entrants > div { display: flex; align-items: start; justify-content: space-between; gap: .5em; }
+.obs-match header > :last-child, .obs-entrants strong { flex: none; }
+.obs-entrants { margin: .42em 0; }
+.obs-entrants > div { padding: .22em .3em; overflow-wrap: anywhere; }
+.obs-entrants strong { font-variant-numeric: tabular-nums; text-align: right; min-width: 1.3em; }
+.obs-winner { background: #1a443e; color: #b7ffef; border-radius: .25em; }
+.obs-champion { width: fit-content; padding: .45em .75em; margin-top: .45em; }
+.obs-champion strong { color: #fff; margin-left: .35em; }
+@media (max-width: 540px) and (orientation: portrait) { .obs-matches { grid-template-columns: 1fr; } }
+@media (max-height: 380px) { .obs-overlay { --obs-padding: 8px; } .obs-overlay h1 { font-size: 18px; } .obs-match { padding: .32em .5em; } }

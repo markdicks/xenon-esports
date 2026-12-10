@@ -5,34 +5,15 @@ import type { ResolvedMatch } from "@/lib/bracket-contract";
 import { collaboratorsForEvent } from "@/data/collaborations";
 import { CollaborationHero } from "@/components/collaborations/CollaborationHero";
 import { AwarenessBadge } from "@/components/collaborations/AwarenessBadge";
+import { usePublishedBracket } from "./usePublishedBracket";
 const formats = { single: "Single elimination", double: "Double elimination", "rsc-six": "Six-team seeded playoffs" };
 const sourceName = (match: ResolvedMatch, side: "A" | "B") => (side === "A" ? match.teamA?.name || match.sourceA : match.teamB?.name || match.sourceB);
 const time = (value: string) => new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(value));
 export function BracketViewer({ id, initial }: { id: string; initial: PublicBracket | null }) {
-  const [bracket, setBracket] = useState(initial), [delayed, setDelayed] = useState(!initial), [missing, setMissing] = useState(false);
+  const { bracket, status, refresh } = usePublishedBracket(id, initial);
+  const delayed = status !== "ready", missing = status === "unpublished";
   const [lane, setLane] = useState("all"), [selected, setSelected] = useState<string | null>(null), [copied, setCopied] = useState(false);
-  const revision = useRef(initial?.revision), refresh = useRef<() => void>(() => {}), dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const controller = new AbortController(); let busy = false;
-    async function load() {
-      if (busy || document.hidden) return; busy = true;
-      try {
-        const response = await fetch(`/api/brackets/${id}`, { cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-          headers: revision.current ? { "If-None-Match": `"${revision.current}"` } : {} });
-        if (response.status === 304) { setDelayed(false); return; }
-        if (response.status === 404) { revision.current = undefined; setBracket(null); setSelected(null); setMissing(true); setDelayed(false); return; }
-        if (!response.ok) throw Error("Scores unavailable");
-        const value = (await response.json()).bracket as PublicBracket;
-        if (value?.id !== id || typeof value.revision !== "string" || !value.state || !Object.hasOwn(formats, value.state.format) || !Array.isArray(value.matches)) throw Error("Invalid scores");
-        if (revision.current !== value.revision) { setBracket(value); revision.current = value.revision; }
-        setMissing(false); setDelayed(false);
-      } catch { if (!controller.signal.aborted) setDelayed(true); } finally { busy = false; }
-    }
-    refresh.current = () => { void load(); }; void load();
-    const timer = setInterval(() => { void load(); }, 5000), resume = () => { if (!document.hidden) void load(); };
-    document.addEventListener("visibilitychange", resume);
-    return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", resume); };
-  }, [id]);
+  const dialog = useRef<HTMLDialogElement>(null);
   const selectedMatch = bracket?.matches.find((value) => value.id === selected && value.needed);
   useEffect(() => {
     if (selectedMatch && dialog.current && !dialog.current.open) dialog.current.showModal();

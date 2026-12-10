@@ -12,7 +12,7 @@ Formats:
 - Double elimination, 2–32 entrants, with a grand-final reset if the lower finalist wins the first final.
 - RSC six-seed playoffs: seeds 1–2 begin in the upper final; 3 vs 6 and 4 vs 5 begin in lower quarter-finals. Their winners meet in the lower semi-final, then face the upper-final loser in the lower final. Finals can reset. Seeds 3–6 start with one elimination loss remaining; this differs from standard double elimination. Default series are BO5 for the quarter-finals and BO7 thereafter.
 
-Select **Enable viewing link**, then copy the direct `/brackets/<random-id>` link. Brackets are **unlisted only**: no public directory, navigation, event-page links or sitemap entries. Viewing pages and their read API use `noindex`, `nofollow`, `noarchive`, no-referrer headers and uncached responses. Anyone with an enabled link can view and share it; unlisted links are not confidential access control. Disable the link to return 404 to viewers, including polling viewers. There is no public write endpoint.
+Select **Publish bracket**, then copy the direct `/brackets/<random-id>` link or **Copy OBS URL**. Published brackets are unlisted by default. The linked Valorant bracket can be added to the event page with **List on event page**. Viewing pages and the read API send no-index and no-referrer headers. Anyone with a published link can view and share it. Unpublishing returns 404 from the read API and puts the OBS browser source back in its waiting state. The public API is read-only.
 
 Spectators see updated scores automatically every five seconds while the tab is visible. Failed refreshes retain the last received result with an updates-delayed notice. Match cards show series lengths, feeder matches, byes, pending seeds and the champion.
 

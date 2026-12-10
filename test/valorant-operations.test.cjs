@@ -2,13 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load-typescript.cjs");
 const { defaultEvents, eventSettingsSchema, tournamentCheckInWindow, tournamentRegistrationAllowed, valorantEventId } = load("lib/community-contract.ts");
-const { valorantScheduleTime, valorantTournamentDate, valorantTournamentTime } = load("lib/valorant-team-contract.ts");
+const { valorantScheduleTime, valorantTournamentDate, valorantTournamentTime, valorantTournamentSchedule } = load("lib/valorant-team-contract.ts");
 
 const schedule = { firstDay: "2026-12-11", lastDay: "2026-12-12", signupClosesOn: "2026-12-10",
   signupClosesAt: "2026-12-10T20:00:00.000Z", checkInOpensAt: "2026-12-12T10:00:00.000Z" };
 const settings = { ...defaultEvents[valorantEventId].settings, status: "announced", startsAt: "2026-12-12T12:00:00.000Z", tournament: schedule };
 
-test("the 11–12 December event starts on the second day at 14:00 SAST and check-in closes at 13:00 SAST", () => {
+test("legacy single-start schedules keep the one-hour check-in cutoff", () => {
   assert.equal(eventSettingsSchema.safeParse(settings).success, true);
   assert.match(valorantTournamentDate(settings.startsAt, schedule), /11\s*[–-]\s*12 December/);
   assert.equal(valorantTournamentTime(settings), "Starts 12 December at 14:00 SAST");
@@ -16,7 +16,7 @@ test("the 11–12 December event starts on the second day at 14:00 SAST and chec
   assert.equal(tournamentCheckInWindow(settings, Date.parse(schedule.checkInOpensAt)).status, "open");
   assert.equal(tournamentCheckInWindow(settings, Date.parse("2026-12-12T10:59:59.999Z")).status, "open");
   assert.deepEqual(tournamentCheckInWindow(settings, Date.parse("2026-12-12T11:00:00.000Z")), {
-    status: "closed", opensAt: schedule.checkInOpensAt, closesAt: "2026-12-12T11:00:00.000Z",
+    status: "closed", opensAt: schedule.checkInOpensAt, closesAt: "2026-12-12T11:00:00.000Z", onTimeClosesAt: null,
   });
   const beforeOpeningIsSet = tournamentCheckInWindow({ ...settings, tournament: { ...schedule, checkInOpensAt: null } });
   assert.equal(beforeOpeningIsSet.status, "unconfigured");
@@ -27,6 +27,26 @@ test("the 11–12 December event starts on the second day at 14:00 SAST and chec
   assert.equal(tournamentRegistrationAllowed({ ...settings, tournament: { ...schedule, signupClosesAt: null } }), true);
 });
 
+test("the confirmed two-day SAST schedule distinguishes both Friday check-in cutoffs", () => {
+  const event = { ...settings, startsAt: "2026-12-11T16:00:00.000Z", tournament: {
+    ...schedule, lastDayStartsAt: "2026-12-12T14:00:00.000Z", signupClosesAt: "2026-12-10T21:55:00.000Z",
+    checkInOpensAt: "2026-12-11T15:00:00.000Z", checkInOnTimeClosesAt: "2026-12-11T15:30:00.000Z",
+    checkInLateClosesAt: "2026-12-11T15:45:00.000Z",
+  } };
+  assert.equal(eventSettingsSchema.safeParse(event).success, true);
+  assert.match(valorantTournamentSchedule(event), /Friday.*11 December.*18:00 SAST.*Saturday.*12 December.*16:00 SAST/);
+  for (const [time, status] of [["14:59:59.999", "upcoming"], ["15:00:00.000", "open"], ["15:29:59.999", "open"],
+    ["15:30:00.000", "late"], ["15:44:59.999", "late"], ["15:45:00.000", "closed"]]) {
+    assert.equal(tournamentCheckInWindow(event, Date.parse(`2026-12-11T${time}Z`)).status, status);
+  }
+  assert.equal(tournamentCheckInWindow({ ...event, status: "closed" }, Date.parse("2026-12-11T15:15:00Z")).status, "closed");
+  assert.equal(tournamentRegistrationAllowed(event, Date.parse("2026-12-10T21:54:59.999Z")), true);
+  assert.equal(tournamentRegistrationAllowed(event, Date.parse("2026-12-10T21:55:00Z")), false);
+  for (const invalid of [{ lastDayStartsAt: "2026-12-11T14:00:00Z" }, { checkInLateClosesAt: null },
+    { checkInOnTimeClosesAt: "2026-12-11T15:00:00Z" }, { checkInLateClosesAt: event.startsAt }]) {
+    assert.equal(eventSettingsSchema.safeParse({ ...event, tournament: { ...event.tournament, ...invalid } }).success, false);
+  }
+});
 test("event config rejects contradictory SAST dates, unconfirmed cutoffs and openings after the deadline", () => {
   for (const input of [
     { ...settings, startsAt: "2026-12-10T21:59:59.000Z" },

@@ -7,10 +7,11 @@ import { CollaborationHero } from "@/components/collaborations/CollaborationHero
 import { EventCollaborators } from "@/components/collaborations/EventCollaborators";
 import { collaborators, eventOrganisers } from "@/data/collaborations";
 import { publicCommunityEvent } from "@/lib/community-events";
-import { valorantEventId } from "@/lib/community-contract";
+import { tournamentCheckInWindow, valorantEventId } from "@/lib/community-contract";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
-import { valorantTeamSignupPath, valorantTournamentDate, valorantTournamentTime } from "@/lib/valorant-team-contract";
+import { valorantScheduleTime, valorantTeamSignupPath, valorantTournamentSchedule } from "@/lib/valorant-team-contract";
 import { publicTeamSignupStatus } from "@/lib/valorant-teams";
+import { publicValorantBracketId } from "@/lib/brackets";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -20,7 +21,8 @@ export const metadata: Metadata = {
   openGraph: { title: "Xenon x PPP - Valorant", description: "Two communities. One shared Valorant event. Where community comes first.", images: [collaborators[0].artwork] },
 };
 export default async function ValorantEventPage() {
-  const [event, signup] = await Promise.all([publicCommunityEvent(valorantEventId, false), publicTeamSignupStatus()]);
+  const [event, signup, bracket] = await Promise.all([publicCommunityEvent(valorantEventId, false), publicTeamSignupStatus(), publicValorantBracketId()]);
+  const checkIn = tournamentCheckInWindow(event.settings);
   const active = event.available && !["closed", "complete"].includes(event.settings.status);
   return <main className="xenon-shell collab-event min-h-screen"><Navbar />
     <CollaborationHero eyebrow="December 2026 / Valorant / Event collaboration" title="Xenon x PPP" artwork={collaborators[0].artwork} artworkAlt={collaborators[0].artworkAlt} logo={collaborators[0].logo}>
@@ -31,7 +33,13 @@ export default async function ValorantEventPage() {
     <section className="px-5 py-10 sm:px-8 sm:py-14"><div className="mx-auto max-w-7xl">
       <div className="flex flex-wrap items-center justify-between gap-4"><Link href="/events" className="collaboration-text-link">All December events<span aria-hidden="true"> &rarr;</span></Link><span className="collaboration-status">{event.settings.status === "complete" ? "Complete" : event.settings.status === "closed" ? "Closed" : event.settings.status === "announced" ? "Announced" : "In planning"}</span></div>
       <div className="mt-8 grid gap-10 lg:grid-cols-[1.2fr_0.8fr]"><div className="community-event-details"><p className="collaboration-eyebrow">The main event</p><h2 className="mt-4 font-display text-3xl font-black text-white">Valorant 5v5 Tournament</h2><p className="mt-5 max-w-3xl leading-8 text-steel">Register with the players you have. Teams enter the bracket once they have five starters and can list one substitute. Solo players and team captains need to be in Xenon Discord.</p><p className="mt-4 max-w-3xl leading-8 text-steel">{collaborators[0].events[0].contribution}</p></div>
-        <dl className="collaboration-event-facts"><div><dt>Date / time</dt><dd>{valorantTournamentDate(event.settings.startsAt, event.settings.tournament)} · {valorantTournamentTime(event.settings)}</dd></div><div><dt>Format</dt><dd>{event.settings.format || "Standard 5v5"}</dd></div><div><dt>Organisers</dt><dd>{eventOrganisers(event.id, event.settings.organisers).join(", ")}</dd></div></dl>
+        <dl className="collaboration-event-facts">
+          <div><dt>Tournament starts</dt><dd>{valorantTournamentSchedule(event.settings)}</dd></div>
+          {checkIn.opensAt && checkIn.closesAt ? <div><dt>Captain check-in</dt><dd>Opens {valorantScheduleTime(checkIn.opensAt)}. {checkIn.onTimeClosesAt ? <>On-time check-in ends {valorantScheduleTime(checkIn.onTimeClosesAt)}. Late check-in ends {valorantScheduleTime(checkIn.closesAt)}.</> : <>Closes {valorantScheduleTime(checkIn.closesAt)}.</>}</dd></div> : null}
+          <div><dt>Bracket</dt><dd>{bracket ? <Link className="collaboration-text-link" href={`/brackets/${bracket}`}>View tournament bracket</Link> : "Brackets coming soon"}</dd></div>
+          <div><dt>Format</dt><dd>{event.settings.format || "Standard 5v5"}</dd></div>
+          <div><dt>Organisers</dt><dd>{eventOrganisers(event.id, event.settings.organisers).join(", ")}</dd></div>
+        </dl>
       </div>
       <div className="collaboration-event-options mt-10"><article><p className="collaboration-eyebrow">5v5 tournament</p><h3 className="mt-3 font-display text-2xl font-black text-white">{signup.open ? "Signups are open" : signup.available ? "Signups are closed" : "Signup status unavailable"}</h3><p className="mt-3 text-sm leading-7 text-steel">Solo players and teams of up to five starters use the same form. Teams can include a logo for the broadcast.</p><Link href={valorantTeamSignupPath} className="collaboration-text-link mt-3">{signup.open ? "Sign up for the 5v5" : "View 5v5 signup details"}<span aria-hidden="true"> &rarr;</span></Link></article><article><p className="collaboration-eyebrow">A separate showcase</p><h3 className="mt-3 font-display text-2xl font-black text-white">Six-player 1v1 pre-show</h3><p className="mt-3 text-sm leading-7 text-steel">Use the separate interest form for a chance to be one of six players selected for the showcase.</p><Link href="/events/valorant/pre-show" className="collaboration-text-link mt-3">{active && event.settings.registrationOpen ? "Register 1v1 pre-show interest" : "View 1v1 pre-show details"}<span aria-hidden="true"> &rarr;</span></Link></article></div>
       {!event.available ? <p className="community-notice mt-6" role="status">Live event details are temporarily unavailable. Voting and registration remain disabled.</p> : null}

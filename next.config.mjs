@@ -3,7 +3,7 @@ const nextConfig = {
   agentRules: false,
   outputFileTracingIncludes: { "/*": ["./sql/016_valorant_teams.sql"] },
   async headers() {
-    return ["/brackets/:path*", "/api/brackets/:path*"].map((source) => ({ source, headers: [
+    return ["/brackets/:path*", "/api/brackets/:path*", "/obs/brackets/:path*"].map((source) => ({ source, headers: [
       { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }, { key: "Referrer-Policy", value: "no-referrer" },
     ] }));
   },

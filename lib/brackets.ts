@@ -41,6 +41,14 @@ export async function publicBracket(id: string): Promise<PublicBracket | null> {
     return rows[0] ? project(rows[0]) : null;
   } catch (error) { if ((error as { code?: string }).code === "ER_NO_SUCH_TABLE") return null; throw error; }
 }
+export async function publicValorantBracketId(): Promise<string | null> {
+  try {
+    const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT b.id FROM valorant_team_intake i
+      JOIN event_brackets b ON b.id = i.bracket_id WHERE i.event_id = ? AND b.event_id = ?
+      AND b.published = 1 AND JSON_UNQUOTE(JSON_EXTRACT(b.state, '$.listOnEventPage')) = 'true'`, [valorantEventId, valorantEventId]);
+    return rows[0]?.id ?? null;
+  } catch { return null; }
+}
 export async function listBrackets(guildId: string) {
   await ensureTables();
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE guild_id = ? ORDER BY created_at DESC LIMIT 100", [guildId]);
@@ -134,7 +142,7 @@ export async function createBracket(input: Actor & { eventId: EventId; requestId
 type Change = Actor & { id: string; revision: string } & (
   { action: "configure"; config: BracketConfig; confirmReset: boolean } | { action: "score"; matchId: string; score: SeriesScore; confirmReset: boolean }
   | { action: "tournament-configure"; config: z.infer<typeof tournamentSetupSchema>; confirmReset: boolean }
-  | { action: "sharing"; enabled: boolean } | { action: "reset"; confirmed: true });
+  | { action: "sharing"; enabled: boolean; listOnEventPage?: boolean } | { action: "reset"; confirmed: true });
 export async function changeBracket(input: Change) {
   await ensureTables(); const c = await getDbPool().getConnection();
   try {
@@ -160,8 +168,15 @@ export async function changeBracket(input: Change) {
       const result = applyBracketScore(state, input.matchId, input.score);
       if (result.cleared.length && !input.confirmReset) fail(`This correction clears ${result.cleared.length} affected later result(s). Confirm the reset before saving.`);
       state = result.state;
-    } else if (input.action === "sharing") enabled = input.enabled;
-    else state = { ...state, scores: {} };
+    } else if (input.action === "sharing") {
+      if (input.listOnEventPage && (!managed || before.eventId !== valorantEventId || !input.enabled)) {
+        fail("Only the published Valorant team bracket can appear on the event page.");
+      }
+      enabled = input.enabled;
+      if (input.listOnEventPage !== undefined || (!enabled && state.listOnEventPage)) {
+        state = { ...state, listOnEventPage: enabled && Boolean(input.listOnEventPage) };
+      }
+    } else state = { ...state, scores: {} };
     await c.execute("UPDATE event_brackets SET state = ?, published = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE guild_id = ? AND id = ?",
       [JSON.stringify(state), enabled ? 1 : 0, randomUUID(), input.actorId, input.actorName, input.guildId, input.id]);
     await audit(c, input.id, input, input.action, { state: before.state, enabled: before.enabled }, { state, enabled });

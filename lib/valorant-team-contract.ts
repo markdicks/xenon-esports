@@ -15,7 +15,18 @@ export function valorantScheduleTime(instant: string) {
   return `${new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" }).format(date)} at ${sastTime.format(date)} SAST`;
 }
 export function valorantTournamentTime(settings: EventSettings) {
+  if (settings.tournament?.lastDayStartsAt && settings.startsAt) {
+    const day = new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Johannesburg" });
+    return [settings.startsAt, settings.tournament.lastDayStartsAt].map((instant) => {
+      const date = new Date(instant);
+      return `${day.format(date)} at ${sastTime.format(date)} SAST`;
+    }).join(" · ");
+  }
   return settings.tournament && settings.startsAt ? `Starts ${valorantScheduleTime(settings.startsAt)}` : "Time to be announced (SAST)";
+}
+export function valorantTournamentSchedule(settings: EventSettings) {
+  const time = valorantTournamentTime(settings);
+  return settings.tournament?.lastDayStartsAt ? time : `${valorantTournamentDate(settings.startsAt, settings.tournament)} · ${time}`;
 }
 export function valorantRegistrationDeadline(schedule?: EventSettings["tournament"]) {
   if (!schedule) return null;
@@ -117,6 +128,7 @@ const storedRoster = z.object({
   checkIn: z.object({
     revision: z.string().uuid(), checkedAt: z.iso.datetime().nullable(),
     source: z.enum(["captain", "staff"]), reason: staffCheckInReason.nullable(),
+    phase: z.enum(["on-time", "late"]).optional(),
   }).strict().optional(),
   reminder: z.object({
     attempt: z.string().uuid(), status: z.enum(["claimed", ...checkInReminderResult.options]), at: z.iso.datetime(),
@@ -135,7 +147,8 @@ export function valorantRosterSummary(roster: ValorantRoster) {
 
 export function valorantCheckInStatus(roster: ValorantRoster) {
   return { checkedAt: roster.checkIn?.checkedAt ?? null, revision: roster.checkIn?.revision ?? null,
-    source: roster.checkIn?.source ?? null, reason: roster.checkIn?.reason ?? null, reminder: roster.reminder?.status ?? null };
+    source: roster.checkIn?.source ?? null, phase: roster.checkIn?.phase ?? null,
+    reason: roster.checkIn?.reason ?? null, reminder: roster.reminder?.status === "claimed" ? "unconfirmed" : roster.reminder?.status ?? null };
 }
 export const captainMembershipSchema = z.discriminatedUnion("member", [
   z.object({ member: z.literal(false) }).strict(),
