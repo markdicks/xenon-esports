@@ -86,12 +86,14 @@ test("the Friday cutoff leaves overflow visible without adding rounds to Saturda
 
 test("double elimination reserves a Saturday reset only while the lower side can still force it", () => {
   const state = fixture(4, "double");
-  const before = buildTournamentSchedule(state, base);
+  const config = { ...base, saturdayStart: "2026-12-12T11:00:00.000Z" };
+  const before = buildTournamentSchedule(state, config);
   assert.deepEqual(before.saturday.map((row) => row.label), ["Upper final", "Lower final", "Grand final", "Grand-final reset"]);
   assert.equal(before.saturday.at(-1).status, "conditional");
+  assert.deepEqual(buildTournamentSchedule(state, base).saturdayOverflow.map((row) => row.matchId), ["gr"]);
   const finished = ["u1m1", "u1m2", "l1m1", "u2m1", "l2m1", "gf"].reduce((bracket, id) => {
     const bestOf = resolveBracket(bracket).matches.find((item) => item.id === id).bestOf;
     return applyBracketScore(bracket, id, { a: Math.ceil(bestOf / 2), b: 0 }).state;
   }, state);
-  assert.equal(buildTournamentSchedule(finished, base).saturday.some((row) => row.matchId === "gr"), false);
+  assert.equal(buildTournamentSchedule(finished, config).saturday.some((row) => row.matchId === "gr"), false);
 });
