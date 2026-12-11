@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, applyBracketWalkover, bracketStateSchema, resolveBracket, type BracketState, type ResolvedMatch, type SeriesScore } from "@/lib/bracket-contract";
+import { applyBracketScore, applyBracketWalkover, bracketStateSchema, lockCheckInSeeds, resolveBracket, type BracketState, type ResolvedMatch, type SeriesScore } from "@/lib/bracket-contract";
 import { auditBracket, ensureBracketTables } from "@/lib/brackets";
 import { communityError as fail } from "@/lib/community-security";
 import { valorantEventId } from "@/lib/community-contract";
@@ -166,7 +166,8 @@ export async function adoptTournament(actor: TournamentActor, id: string) {
     const settings = blankSettings(false);
     if (state.acceptingTeams !== undefined) {
       const [teams] = await c.execute<RowDataPacket[]>("SELECT team_name, captain_id FROM valorant_teams WHERE bracket_id = ?", [id]);
-      settings.captains = Object.fromEntries(teams.filter((team) => state.entrants.includes(team.team_name)).map((team) => [team.team_name, String(team.captain_id)]));
+      const reservedNames = new Set([...state.entrants, ...(state.checkInSeeding?.seedOrder ?? [])]);
+      settings.captains = Object.fromEntries(teams.filter((team) => reservedNames.has(team.team_name)).map((team) => [team.team_name, String(team.captain_id)]));
     }
     await c.execute("INSERT INTO event_tournament_admin (bracket_id, settings) VALUES (?, ?)", [id, JSON.stringify(settings)]);
     await save(c, row, actor, state, settings);
@@ -220,6 +221,7 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
     const settings = await settingsFor(c, id, true);
     if (!visible(actor, settings)) fail("Tournament unavailable.", 404);
     let state = decodeBracket(row.state);
+    if (["prepare", "begin", "score", "map-result", "walkover"].includes(edit.action)) lockCheckInSeeds(state);
     let deliveries;
     let detail: Record<string, unknown> = {};
     if (edit.action === "roles") {
@@ -245,10 +247,19 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
       if (Object.keys(state.scores).length || Object.keys(state.walkovers ?? {}).length || Object.values(settings.matches).some((session) => !session.canceled)) fail("Seed changes are available before vetoes or results are recorded.");
       const entrants = edit.entrants.filter(Boolean);
       if (state.entrants.some((name) => name && !entrants.includes(name))) fail("Keep every existing entrant when changing seed order.", 400);
+      if (state.checkInSeeding?.locked) fail("Match play has locked the check-in seed order.");
+      if (state.checkInSeeding && entrants.some((name) => !state.entrants.includes(name))) {
+        fail("Reorder the existing seeds here. Use team check-ins to update attendance.", 400);
+      }
       if (state.withdrawnSeeds?.length) state.withdrawnSeeds = state.withdrawnSeeds.map((seed) => entrants.indexOf(state.entrants[seed - 1]) + 1);
       const parsed = bracketStateSchema.safeParse({ ...state, entrants });
       if (!parsed.success) fail("Choose at least two unique team names and preserve the bracket format’s seed limit.", 400);
       state = parsed.data;
+      if (state.checkInSeeding) {
+        let next = 0;
+        state.checkInSeeding.seedOrder = state.checkInSeeding.seedOrder.map((name) => entrants.includes(name) ? entrants[next++] : name);
+        state.checkInSeeding.seedOrder.push(...entrants.slice(next));
+      }
       detail = { entrants };
     } else if (edit.action === "overview") {
       delete settings.focus;

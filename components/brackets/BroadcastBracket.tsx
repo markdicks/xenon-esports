@@ -54,7 +54,7 @@ export function BroadcastBracket({ id }: { id: string | null }) {
       <p>Xenon Esports · Tournament bracket</p>
       <h1>{status === "unavailable" ? "Scores temporarily unavailable" : "Brackets coming soon"}</h1>
     </section> : broadcast?.current ? <BroadcastVeto match={broadcast.current} rehearsal={broadcast.rehearsal} /> : <section className="obs-board">
-      <header className="obs-board-header"><div><p>{broadcast?.rehearsal ? "TEST TOURNAMENT" : "Xenon Esports"} · {page.heading}</p><h1>{bracket.state.name}</h1></div>
+      <header className="obs-board-header"><div><p>{broadcast?.rehearsal ? "TEST TOURNAMENT" : "Xenon Esports"} · {bracket.checkInPending ? "Provisional seeds · Check-in" : page.heading}</p><h1>{bracket.state.name}</h1></div>
         {previous ? <div className="obs-previous"><span>Previous match</span><strong>{previous.teams[0]} {previous.score.a ?? "–"} : {previous.score.b ?? "–"} {previous.teams[1]}</strong>
           {previous.map ? <span>{previous.map.name} · {previous.map.a} : {previous.map.b}</span> : null}</div>
           : count > 1 ? <span className="obs-page-count">Page {index % count + 1} of {count}</span> : null}</header>

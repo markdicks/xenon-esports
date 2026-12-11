@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, bracketConfigSchema, bracketStateSchema, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
+import { applyBracketScore, bracketConfigSchema, bracketStateSchema, lockCheckInSeeds, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
 import { eventIdSchema, valorantEventId, type EventId } from "@/lib/community-contract";
 import type { z } from "zod";
 import { publicTournamentBroadcast } from "@/lib/tournament-storage";
@@ -36,12 +36,15 @@ function project(row: RowDataPacket) {
   return { id: String(row.id), eventId: eventIdSchema.parse(row.event_id), revision: String(row.revision), state,
     enabled: Number(row.published) === 1, unlisted: true as const, updatedAt: new Date(row.updated_at).toISOString(), ...resolveBracket(state) };
 }
-export type PublicBracket = ReturnType<typeof project> & { broadcast?: TournamentBroadcast };
+export type PublicBracket = ReturnType<typeof project> & { broadcast?: TournamentBroadcast; checkInPending?: boolean };
 export async function publicBracket(id: string): Promise<PublicBracket | null> {
   try {
     const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE id = ? AND published = 1 LIMIT 1", [id]);
     if (!rows[0]) return null;
-    const bracket = project(rows[0]);
+    const bracket: PublicBracket = project(rows[0]);
+    if (bracket.state.checkInSeeding && !bracket.state.checkInSeeding.finalizedAt) bracket.checkInPending = true;
+    delete bracket.state.intakeClosedManually;
+    delete bracket.state.checkInSeeding;
     if (!bracket.state.tournamentAdmin) return bracket;
     return { ...bracket, broadcast: await publicTournamentBroadcast(id, bracket.matches) };
   } catch (error) { if ((error as { code?: string }).code === "ER_NO_SUCH_TABLE") return null; throw error; }
@@ -120,6 +123,7 @@ export async function recordTournamentPlacement(c: PoolConnection, id: string, a
   placement: { teamReference: string; seedName: string | null } & ({ soloReference: string } | { soloReferences: string[] })) {
   const { seedName, ...detail } = placement;
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (state.checkInSeeding?.finalizedAt) fail("The check-in seeds have already been finalised.");
   if (state.tournamentAdmin) fail("Use Tournament Admin to add teams after tournament setup.");
   if (published || Object.keys(state.scores).length) fail("Solo placements are locked once the bracket is shared or scores are recorded.");
   if (seedName) await seedTournamentTeam(c, id, state, seedName, actor);
@@ -129,6 +133,7 @@ export async function recordTournamentPlacement(c: PoolConnection, id: string, a
 export async function recordLateSignupReview(c: PoolConnection, id: string, actor: Actor,
   request: { reference: string; approved: boolean; seedName: string | null }) {
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (state.checkInSeeding?.finalizedAt && request.approved) fail("The check-in seeds have already been finalised.");
   if (state.tournamentAdmin && request.approved) fail("Late entries must be approved before Tournament Admin takes over the bracket.");
   if (request.approved && (published || Object.keys(state.scores).length)) {
     fail("Late requests can only be approved before the bracket is shared or scores are recorded.");
@@ -141,6 +146,7 @@ export async function recordTournamentWithdrawal(c: PoolConnection, id: string, 
   team: { reference: string; name: string; seeded: boolean; status: string; reason: string }) {
   const { state } = await lockTournamentBracket(c, id, actor.guildId);
   if (state.tournamentAdmin) fail("Entrants are locked into the Tournament Admin bracket.");
+  if (state.checkInSeeding?.finalizedAt) fail("Use a check-in correction before play, or record a walkover after play starts.");
   const seed = state.entrants.indexOf(team.name) + 1;
   if (team.seeded !== Boolean(seed)) fail("The roster and bracket disagree. Reload the team before removing it.");
   if (!seed) {
@@ -156,11 +162,12 @@ export async function recordTournamentWithdrawal(c: PoolConnection, id: string, 
 export async function changeTournamentIntake(c: PoolConnection, id: string, open: boolean, actor: Actor) {
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
   if (state.tournamentAdmin && open) fail("Tournament Admin is managing the entrants for this bracket.");
+  if (open && state.checkInSeeding?.finalizedAt) fail("The check-in seeds have already been finalised.");
   if (open && (Object.keys(state.scores).length || published)) {
     fail("Disable the viewing link and clear recorded results before reopening team signup.");
   }
   await c.execute("UPDATE event_brackets SET state = ?, revision = ?, updated_by_discord_id = ?, updated_by_name = ? WHERE id = ?",
-    [JSON.stringify({ ...state, acceptingTeams: open }), randomUUID(), actor.actorId, actor.actorName, id]);
+    [JSON.stringify({ ...state, acceptingTeams: open, intakeClosedManually: !open, ...(open ? { checkInSeeding: undefined } : {}) }), randomUUID(), actor.actorId, actor.actorName, id]);
   await audit(c, id, actor, "team_intake_changed", { open: state.acceptingTeams }, { open });
 }
 export async function createBracket(input: Actor & { eventId: EventId; requestId: string; config: BracketConfig }) {
@@ -208,6 +215,7 @@ export async function changeBracket(input: Change) {
         state = bracketStateSchema.parse({ ...state, ...config, scores: {} });
       } else state = { ...state, name: config.name };
     } else if (input.action === "score") {
+      lockCheckInSeeds(state);
       const result = applyBracketScore(state, input.matchId, input.score);
       if (result.cleared.length && !input.confirmReset) fail(`This correction clears ${result.cleared.length} affected later result(s). Confirm the reset before saving.`);
       state = result.state;

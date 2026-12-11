@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import sharp from "sharp";
+import { bracketStateSchema } from "@/lib/bracket-contract";
 import { appendTournamentEntrant, changeTournamentIntake, lockTournamentBracket, recordLateSignupReview, recordTournamentPlacement, recordTournamentWithdrawal } from "@/lib/brackets";
 import { tournamentCheckInWindow, valorantEventId } from "@/lib/community-contract";
 import { communityEventTransaction, communityRateLimit, decodeEventSettings } from "@/lib/community-events";
@@ -12,13 +13,16 @@ import {
   type StaffValorantTeamInput, type ValorantRoster, type ValorantTeamInput, type ValorantWithdrawalStatus, type VerifiedCaptain,
 } from "@/lib/valorant-team-contract";
 import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
+import { readValorantSeeding } from "@/lib/valorant-seeding";
 
-type Intake = RowDataPacket & { signup_open: number; bracket_id: string | null };
+type Intake = RowDataPacket & { signup_open: number; bracket_id: string | null; manually_closed: number | null };
 type SignupIdentity = { voterHash: string; networkHash: string };
 type StaffActor = { guildId: string; actorId: string; actorName: string };
 const closedEvent = (status: string) => status === "closed" || status === "complete";
 const playerKey = (riotId: string) => communityHash(`valorant-team-player:${normalizeTeamIdentity(riotId)}`);
 const requestStatusSql = "JSON_UNQUOTE(JSON_EXTRACT(roster, '$.lateRequest.status'))";
+const manuallyClosedSql = "JSON_UNQUOTE(JSON_EXTRACT(b.state, '$.intakeClosedManually')) = 'true'";
+const decodeBracket = (value: unknown) => value ? bracketStateSchema.parse(typeof value === "string" ? JSON.parse(value) : value) : null;
 
 function requireParticipatingTeam(roster: ValorantRoster) {
   if (roster.withdrawal) communityError("An organiser removed this team from the tournament. Contact staff if you need help.");
@@ -66,15 +70,17 @@ export async function publicTeamSignupStatus() {
   try {
     await ensureValorantTeamIntake();
     if (!captainVerifierConfigured()) return unavailable;
-    const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT i.signup_open, e.settings
-      FROM valorant_team_intake i JOIN community_events e ON e.id = i.event_id WHERE i.event_id = ?`, [valorantEventId]);
-    if (rows[0]) return { available: true, ...valorantSignupWindow(decodeEventSettings(rows[0].settings), Boolean(rows[0].signup_open)) };
+    const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT i.signup_open, e.settings, ${manuallyClosedSql} AS manually_closed
+      FROM valorant_team_intake i JOIN community_events e ON e.id = i.event_id
+      LEFT JOIN event_brackets b ON b.id = i.bracket_id WHERE i.event_id = ?`, [valorantEventId]);
+    if (rows[0]) return { available: true, ...valorantSignupWindow(decodeEventSettings(rows[0].settings), Boolean(rows[0].signup_open), Date.now(), Boolean(rows[0].manually_closed)) };
   } catch { /* The public form stays unavailable until its database is ready. */ }
   return unavailable;
 }
 
 async function intake(c: PoolConnection) {
-  const [rows] = await c.execute<Intake[]>("SELECT signup_open, bracket_id FROM valorant_team_intake WHERE event_id = ? FOR UPDATE", [valorantEventId]);
+  const [rows] = await c.execute<Intake[]>(`SELECT signup_open, bracket_id, ${manuallyClosedSql} AS manually_closed
+    FROM valorant_team_intake i LEFT JOIN event_brackets b ON b.id = i.bracket_id WHERE i.event_id = ? FOR UPDATE`, [valorantEventId]);
   if (!rows[0]) communityError("Valorant team signup is temporarily unavailable.", 503);
   return rows[0];
 }
@@ -103,7 +109,7 @@ export async function prepareTeamSignup(input: ValorantTeamInput, payloadHash: s
     const current = await intake(c);
     const existing = await existingSignup(c, input.requestId, payloadHash, identity.voterHash);
     if (existing) return existing;
-    const window = valorantSignupWindow(event.settings, Boolean(current.signup_open));
+    const window = valorantSignupWindow(event.settings, Boolean(current.signup_open), Date.now(), Boolean(current.manually_closed));
     if (!window.open && !window.lateRequestOpen) communityError("The signup window is closed.");
     // Limit repeated Discord lookups without setting an entrant limit.
     await communityRateLimit(c, "valorant-team-verify", identity.networkHash, 120);
@@ -133,7 +139,7 @@ export async function registerValorantTeam(input: ValorantTeamInput, captain: Ve
     const current = await intake(c);
     const existing = await existingSignup(c, input.requestId, payloadHash, identity.voterHash);
     if (existing) return existing;
-    const window = valorantSignupWindow(event.settings, Boolean(current.signup_open));
+    const window = valorantSignupWindow(event.settings, Boolean(current.signup_open), Date.now(), Boolean(current.manually_closed));
     if (!window.open && !window.lateRequestOpen) communityError("The signup window is closed.");
     const roster: ValorantRoster = { entryType: input.entryType, players: input.players, substitute: input.substitute };
     if (window.lateRequestOpen) roster.lateRequest = { status: "pending", requestedAt: new Date().toISOString() };
@@ -220,14 +226,18 @@ export async function registerValorantTeam(input: ValorantTeamInput, captain: Ve
 
 export async function listValorantTeams(guildId: string, after: number | null, awaitingCheckIn = false, pendingRequests = false) {
   await ensureValorantTeamIntake();
-  const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT i.signup_open, i.bracket_id, b.guild_id, e.settings,
-    b.published, JSON_LENGTH(JSON_EXTRACT(b.state, '$.scores')) AS score_count
+  const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT i.signup_open, i.bracket_id, b.guild_id, e.settings, b.state,
+    ${manuallyClosedSql} AS manually_closed, b.published, JSON_LENGTH(JSON_EXTRACT(b.state, '$.scores')) AS score_count
     FROM valorant_team_intake i JOIN community_events e ON e.id = i.event_id
     LEFT JOIN event_brackets b ON b.id = i.bracket_id WHERE i.event_id = ?`, [valorantEventId]);
   const current = rows[0];
   if (!current) communityError("The team signup migration has not been applied.", 409);
   if (current.bracket_id && current.guild_id !== guildId) communityError("Valorant team signup is linked to another Discord server.", 403);
   const settings = decodeEventSettings(current.settings);
+  const manuallyClosed = Boolean(current.manually_closed);
+  const bracket = decodeBracket(current.state);
+  const seeding = manuallyClosed && bracket && current.bracket_id ? await readValorantSeeding(String(current.bracket_id), bracket) : null;
+  const potential = valorantSignupWindow(settings, true);
   const db = getDbPool();
   const filter = pendingRequests ? `AND ${requestStatusSql} = 'pending'` : awaitingCheckIn ? `AND (
     (JSON_TYPE(roster) = 'ARRAY' AND JSON_LENGTH(roster) = 5)
@@ -249,14 +259,19 @@ export async function listValorantTeams(guildId: string, after: number | null, a
   const placed = await reservedPlayerKeys(db, current.bracket_id, Array.from(new Set(entries.flatMap(({ keys }) => keys))));
   return {
     signupOpen: Boolean(current.signup_open),
-    lateRequestOpen: valorantSignupWindow(settings, Boolean(current.signup_open)).lateRequestOpen,
+    lateRequestOpen: valorantSignupWindow(settings, Boolean(current.signup_open), Date.now(), manuallyClosed).lateRequestOpen,
+    manuallyClosed, canReopen: !bracket?.tournamentAdmin && !seeding?.finalizedAt
+      && (manuallyClosed ? potential.open || potential.lateRequestOpen : !current.signup_open && potential.open),
+    tournamentAdmin: Boolean(bracket?.tournamentAdmin), seeding,
     eventClosed: closedEvent(settings.status),
-    canCreateTeam: Boolean(current.bracket_id) && !closedEvent(settings.status) && !Number(current.published) && !Number(current.score_count),
+    canCreateTeam: Boolean(current.bracket_id) && !bracket?.tournamentAdmin && !seeding?.finalizedAt && !closedEvent(settings.status) && !Number(current.published) && !Number(current.score_count),
     deadlinePassed: !closedEvent(settings.status) && !valorantSignupWindow(settings, true).open,
     checkInWindow: tournamentCheckInWindow(settings),
     bracketId: current.bracket_id as string | null,
     teams: entries.map(({ row, summary, keys, assignedTo, checkedAt, phase, withdrawalStatus }) => ({ reference: String(row.reference_code), name: String(row.team_name),
-      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, assignedTo, checkedAt, phase, withdrawalStatus, placedCount: keys.filter((key) => placed.has(key)).length })),
+      captain: String(row.captain_username), hasLogo: Boolean(row.has_logo), ...summary, assignedTo, checkedAt, phase, withdrawalStatus,
+      ...(bracket?.checkInSeeding?.finalizedAt && summary.seeded ? { inFinalBracket: bracket.entrants.includes(String(row.team_name)) } : {}),
+      placedCount: keys.filter((key) => placed.has(key)).length })),
     next: teams.length > 25 ? Number(teams[24].id) : null,
   };
 }
@@ -264,12 +279,14 @@ export async function listValorantTeams(guildId: string, after: number | null, a
 export async function valorantTeamDetail(guildId: string, reference: string) {
   const db = getDbPool();
   const [rows] = await db.execute<RowDataPacket[]>(`SELECT t.bracket_id, t.reference_code, t.team_name, t.roster, t.captain_index, t.captain_username, t.captain_id, t.logo,
-      b.published, JSON_LENGTH(JSON_EXTRACT(b.state, '$.scores')) AS score_count
+      b.published, b.state, JSON_LENGTH(JSON_EXTRACT(b.state, '$.scores')) AS score_count
     FROM valorant_teams t JOIN event_brackets b ON b.id = t.bracket_id WHERE b.guild_id = ? AND t.reference_code = ?`, [guildId, reference]);
   const row = rows[0];
   if (!row) communityError("Team not found.", 404);
   const roster = decodeValorantRoster(row.roster);
   const summary = valorantRosterSummary(roster);
+  const bracket = decodeBracket(row.state);
+  const rosterLocked = Boolean(bracket?.tournamentAdmin || bracket?.checkInSeeding?.finalizedAt);
   const placed = summary.seeded || roster.withdrawal ? new Set<string>() : await reservedPlayerKeys(db, row.bracket_id,
     roster.players.filter((player) => !player.soloReference).map((player) => playerKey(player.riotId)));
   return { team: {
@@ -277,9 +294,10 @@ export async function valorantTeamDetail(guildId: string, reference: string) {
     captainIndex: Number(row.captain_index), ...summary, placedCount: placed.size, assignedTo: roster.assignedTo,
     checkIn: summary.seeded || (roster.withdrawal && roster.checkIn) ? valorantCheckInStatus(roster) : null,
     contactNote: roster.contactNote ?? "", withdrawal: roster.withdrawal, withdrawalStatus: roster.withdrawal?.status,
-    canWithdraw: roster.entryType === "team" && isApprovedValorantEntry(roster) && !roster.withdrawal,
-    canAssignSolo: roster.entryType === "team" && isApprovedValorantEntry(roster) && !roster.withdrawal && !summary.seeded && !Number(row.published) && !Number(row.score_count),
-    canApproveRequest: roster.lateRequest?.status === "pending" && !Number(row.published) && !Number(row.score_count),
+    ...(bracket?.checkInSeeding?.finalizedAt && summary.seeded ? { inFinalBracket: bracket.entrants.includes(String(row.team_name)) } : {}),
+    canWithdraw: !rosterLocked && roster.entryType === "team" && isApprovedValorantEntry(roster) && !roster.withdrawal,
+    canAssignSolo: !rosterLocked && roster.entryType === "team" && isApprovedValorantEntry(roster) && !roster.withdrawal && !summary.seeded && !Number(row.published) && !Number(row.score_count),
+    canApproveRequest: !rosterLocked && roster.lateRequest?.status === "pending" && !Number(row.published) && !Number(row.score_count),
     players: roster.players.map((player) => ({ ...player, placed: placed.has(playerKey(player.riotId)) })), substitute: roster.substitute,
     logo: Buffer.isBuffer(row.logo) ? row.logo.toString("base64") : null,
   } };
@@ -483,7 +501,14 @@ export async function setValorantTeamIntake(actor: StaffActor, open: boolean) {
   return communityEventTransaction(valorantEventId, async (c, event) => {
     const current = await intake(c);
     if (open && closedEvent(event.settings.status)) communityError("Reopen the Valorant event before reopening team signup.");
-    if (current.bracket_id) await changeTournamentIntake(c, current.bracket_id, open, actor);
+    const potential = valorantSignupWindow(event.settings, true);
+    if (open && !potential.open && !potential.lateRequestOpen) communityError("The public signup deadline has passed.");
+    let bracketId = current.bracket_id;
+    if (!open && !bracketId) {
+      bracketId = await appendTournamentEntrant(c, null, null, actor);
+      await c.execute("UPDATE valorant_team_intake SET bracket_id = ? WHERE event_id = ?", [bracketId, valorantEventId]);
+    }
+    if (bracketId && (open || !current.manually_closed)) await changeTournamentIntake(c, bracketId, open, actor);
     await c.execute("UPDATE valorant_team_intake SET signup_open = ? WHERE event_id = ?", [open ? 1 : 0, valorantEventId]);
     return { signupOpen: open };
   });

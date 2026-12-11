@@ -5,7 +5,8 @@ export const valorantTeamSignupPath = "/events/valorant/signup";
 const lateRequestsOpenAt = Date.parse("2026-12-11T00:00:00+02:00");
 export const valorantLateRequestsCloseAt = "2026-12-11T15:00:00.000Z";
 
-export function valorantSignupWindow(settings: EventSettings, signupOpen: boolean, now = Date.now()) {
+export function valorantSignupWindow(settings: EventSettings, signupOpen: boolean, now = Date.now(), manuallyClosed = false) {
+  if (manuallyClosed) return { open: false, lateRequestOpen: false };
   if (now >= lateRequestsOpenAt) {
     return { open: false, lateRequestOpen: now < Date.parse(valorantLateRequestsCloseAt)
       && settings.status !== "closed" && settings.status !== "complete" };

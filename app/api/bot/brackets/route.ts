@@ -7,6 +7,7 @@ import { bracketDetail, changeBracket, createBracket, listBrackets } from "@/lib
 import { checkInReminderResult, staffCheckInReason, staffValorantTeamSchema, valorantSignupReference, valorantWithdrawalReason, valorantWithdrawalStatus } from "@/lib/valorant-team-contract";
 import { assignValorantSolo, createValorantTeamFromSolos, listValorantSoloOptions, listValorantTeams, reviewValorantLateSignup, setValorantTeamIntake, valorantTeamDetail, withdrawValorantTeam } from "@/lib/valorant-teams";
 import { claimValorantReminder, finishValorantReminder, overrideValorantCheckIn } from "@/lib/valorant-operations";
+import { manageValorantSeeding } from "@/lib/valorant-seeding";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function json(body: unknown, status = 200) { const r = meetingJson(body, status); r.headers.set("X-Xenon-Brackets", "1"); return r; }
@@ -31,6 +32,9 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...actor, action: z.literal("claim-check-in-reminder"), reference: valorantSignupReference }).strict(),
   z.object({ ...actor, action: z.literal("finish-check-in-reminder"), reference: valorantSignupReference, attempt: z.string().uuid(), status: checkInReminderResult }).strict(),
   z.object({ ...actor, action: z.literal("team-intake"), open: z.boolean() }).strict(),
+  z.object({ ...actor, action: z.literal("generate-checkin-bracket"), admin: z.literal(true), owner: z.boolean() }).strict(),
+  z.object({ ...actor, action: z.literal("finalize-checkin-seeds"), admin: z.literal(true), owner: z.boolean() }).strict(),
+  z.object({ ...actor, action: z.literal("finalize-due-seeds") }).strict(),
   z.object({ ...target, action: z.literal("score"), matchId, score: seriesScoreSchema, confirmReset: z.boolean().default(false) }).strict(),
   z.object({ ...target, action: z.literal("sharing"), enabled: z.boolean(), listOnEventPage: z.boolean().optional() }).strict(),
   z.object({ ...target, action: z.literal("reset"), confirmed: z.literal(true) }).strict(),
@@ -55,6 +59,9 @@ export async function POST(request: Request) {
     if (v.action === "claim-check-in-reminder") return json(await claimValorantReminder(v, v.reference));
     if (v.action === "finish-check-in-reminder") return json(await finishValorantReminder(v, v.reference, v.attempt, v.status));
     if (v.action === "team-intake") return json(await setValorantTeamIntake(v, v.open));
+    if (v.action === "generate-checkin-bracket") return json(await manageValorantSeeding(v, "generate"));
+    if (v.action === "finalize-checkin-seeds") return json(await manageValorantSeeding(v, "finalize"));
+    if (v.action === "finalize-due-seeds") return json(await manageValorantSeeding(v, "due"));
     return json(await changeBracket(v));
   } catch (error) {
     const e = error as { status?: number; message?: string };

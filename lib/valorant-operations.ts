@@ -6,6 +6,7 @@ import { communityEventTransaction } from "@/lib/community-events";
 import { communityError, communityHash } from "@/lib/community-security";
 import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
 import { sanitizeTeamLogo } from "@/lib/valorant-teams";
+import { reseedAfterCheckIn } from "@/lib/valorant-seeding";
 import {
   decodeValorantRoster, isApprovedValorantEntry, normalizeTeamIdentity, teamPlayerSchema, valorantCheckInStatus, valorantRosterSummary,
   type ValorantRoster, type ValorantTeamInput,
@@ -14,7 +15,7 @@ import {
 type StaffActor = { guildId: string; actorId: string; actorName: string };
 type Entry = RowDataPacket & {
   bracket_id: string; guild_id: string; reference_code: string; team_name: string; captain_id: string;
-  captain_username: string; submitter_hash: string; has_logo: number;
+  captain_username: string; submitter_hash: string; has_logo: number; uses_checkin_seeds?: number;
 };
 type EntryScope = { reference: string; guildId?: string } | { captainId: string; guildId: string };
 type EntryContext = { c: PoolConnection; entry: Entry; roster: ValorantRoster; settings: EventSettings };
@@ -24,7 +25,8 @@ async function withEntry<T>(scope: EntryScope, operation: (entry: EntryContext) 
   const byReference = "reference" in scope;
   return communityEventTransaction(valorantEventId, async (c, event) => {
     const [rows] = await c.execute<Entry[]>(`SELECT t.bracket_id, b.guild_id, t.reference_code, t.team_name,
-        t.captain_id, t.captain_username, t.submitter_hash, t.roster, t.logo IS NOT NULL AS has_logo
+        t.captain_id, t.captain_username, t.submitter_hash, t.roster, t.logo IS NOT NULL AS has_logo,
+        JSON_EXTRACT(b.state, '$.checkInSeeding') IS NOT NULL AS uses_checkin_seeds
       FROM valorant_teams t JOIN valorant_team_intake i ON i.bracket_id = t.bracket_id
       JOIN event_brackets b ON b.id = t.bracket_id WHERE i.event_id = ?
       AND ${byReference ? "t.reference_code" : "t.captain_id"} = ? AND (? IS NULL OR b.guild_id = ?)`,
@@ -67,7 +69,9 @@ export function checkInValorantCaptain(guildId: string, captainId: string) {
     const phase = window.status === "late" ? "late" : "on-time";
     roster.checkIn = { revision: randomUUID(), checkedAt, source: "captain", reason: null, phase };
     await saveRoster(c, entry, roster);
-    await auditTournamentTeam(c, entry.bracket_id, { guildId, actorId: captainId, actorName: entry.captain_username },
+    const actor = { guildId, actorId: captainId, actorName: entry.captain_username };
+    if (entry.uses_checkin_seeds) await reseedAfterCheckIn(c, entry.bracket_id, actor, settings);
+    await auditTournamentTeam(c, entry.bracket_id, actor,
       "team_checkin", entry.reference_code, before, roster.checkIn);
     return { teamName: entry.team_name, checkedAt, phase, alreadyRecorded: false };
   });
@@ -82,6 +86,7 @@ export function overrideValorantCheckIn(actor: StaffActor, reference: string, re
     const before = roster.checkIn;
     roster.checkIn = { revision: randomUUID(), checkedAt: checked ? new Date().toISOString() : null, source: "staff", reason };
     await saveRoster(c, entry, roster);
+    if (entry.uses_checkin_seeds) await reseedAfterCheckIn(c, entry.bracket_id, actor, settings);
     await auditTournamentTeam(c, entry.bracket_id, actor, "team_checkin", reference, before, roster.checkIn);
     return { checkIn: valorantCheckInStatus(roster) };
   });

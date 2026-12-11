@@ -16,7 +16,20 @@ export type BracketConfig = z.infer<typeof bracketConfigSchema>;
 export const matchId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export const seriesScoreSchema = z.object({ a: z.number().int().min(0).max(5).nullable(), b: z.number().int().min(0).max(5).nullable() }).strict();
 export type SeriesScore = z.infer<typeof seriesScoreSchema>;
-export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; walkovers?: Record<string, "a" | "b">; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[]; tournamentAdmin?: true };
+const checkInSeedingSchema = z.object({ seedOrder: z.array(text(80).min(1)), finalizedAt: z.iso.datetime().optional(), locked: z.literal(true).optional() }).strict();
+export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; walkovers?: Record<string, "a" | "b">; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[]; tournamentAdmin?: true;
+  intakeClosedManually?: boolean; checkInSeeding?: z.infer<typeof checkInSeedingSchema> };
+
+export function requireFinalCheckInSeeds(state: BracketState) {
+  if (state.checkInSeeding && !state.checkInSeeding.finalizedAt) {
+    throw Object.assign(Error("Finalise the check-in seeds before starting matches or recording results."), { status: 409 });
+  }
+}
+
+export function lockCheckInSeeds(state: BracketState) {
+  requireFinalCheckInSeeds(state);
+  if (state.checkInSeeding) state.checkInSeeding = { ...state.checkInSeeding, locked: true };
+}
 type Source = { seed: number } | { winner: string } | { loser: string };
 export type MatchDefinition = { id: string; label: string; lane: "upper" | "lower" | "final"; round: number; number: number; bestOf: number; a: Source; b: Source; reset?: true };
 export type Entrant = { id: string; seed: number; name: string };
@@ -123,6 +136,8 @@ export const bracketStateSchema = baseConfig.extend({
   scores: z.record(matchId, seriesScoreSchema).default({}), acceptingTeams: z.boolean().optional(),
   walkovers: z.record(matchId, z.enum(["a", "b"])).optional(),
   listOnEventPage: z.boolean().optional(),
+  intakeClosedManually: z.boolean().optional(),
+  checkInSeeding: checkInSeedingSchema.optional(),
   tournamentAdmin: z.literal(true).optional(),
   withdrawnSeeds: z.array(z.number().int().positive()).optional(),
 }).superRefine((state, ctx) => {
