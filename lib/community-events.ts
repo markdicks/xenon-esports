@@ -3,6 +3,7 @@ import type { PoolConnection, RowDataPacket, ResultSetHeader } from "mysql2/prom
 import { getDbPool } from "@/lib/db";
 import { choiceSchema, defaultEvents, eventIds, eventSettingsSchema, preShowSchema, registrationStatusSchema, valorantEventId, type EventId, type EventSettings, type PollChoice, type PreShowInput, type PublicEvent } from "@/lib/community-contract";
 import { communityError, communityHash } from "@/lib/community-security";
+import { preShowPlayerLimit } from "@/lib/valorant-pre-show-contract";
 
 const decode = (value: unknown) => typeof value === "string" ? JSON.parse(value) : value;
 export function decodeEventSettings(value: unknown) {
@@ -135,7 +136,7 @@ export async function selectPreShow(reference: string, revision: string, status:
     if (rows[0].status === status) return { success: true, revision };
     if (status === "accepted") {
       const [counts] = await connection.execute<RowDataPacket[]>("SELECT COUNT(*) AS accepted FROM community_registrations WHERE event_id = ? AND status = 'accepted'", [valorantEventId]);
-      if (Number(counts[0].accepted) >= 6) communityError("Six players have already been accepted. Waitlist this player or free a place first.");
+      if (Number(counts[0].accepted) >= preShowPlayerLimit) communityError("Six players have already been accepted. Waitlist this player or free a place first.");
     }
     const next = randomUUID();
     await connection.execute("UPDATE community_registrations SET status = ?, revision = ? WHERE event_id = ? AND reference_code = ?", [status, next, valorantEventId, reference]);
