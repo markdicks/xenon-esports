@@ -20,6 +20,10 @@ function environment() {
     if (sql.startsWith("SELECT bracket_id FROM")) return [[]];
     if (sql.startsWith("SELECT b.id FROM")) return [[...brackets.values()].filter((row) => row.guild_id === a && row.request_id === b && settings.has(row.id))];
     if (sql.startsWith("SELECT b.id, b.state")) return [[...brackets.values()].filter((row) => row.guild_id === a && row.event_id === b).map((row) => ({ ...row, settings: settings.get(row.id) }))];
+    if (sql.startsWith("SELECT b.state, a.settings")) {
+      const row = brackets.get(a);
+      return [row?.published && settings.has(a) ? [{ state: structuredClone(row.state), settings: structuredClone(settings.get(a)) }] : []];
+    }
     if (sql.startsWith("SELECT id, guild_id")) return [[...brackets.values()].filter((row) => row.id === a && (!b || row.guild_id === b)).map((row) => structuredClone(row))];
     if (sql.startsWith("SELECT event_id FROM")) return [[brackets.get(a)].filter(Boolean)];
     if (sql.startsWith("SELECT settings FROM")) return [settings.has(a) ? [{ settings: structuredClone(settings.get(a)) }] : []];
@@ -40,6 +44,66 @@ function environment() {
     async auditBracket(_c, bracket_id, actor, operation, _before, new_state) { audit.push({ id: audit.length + 1, bracket_id, actor_id: actor.actorId, actor_name: actor.actorName, operation, new_state, created_at: new Date() }); } } };
   return { service: load("lib/tournaments.ts", overrides), storage: load("lib/tournament-storage.ts", overrides), brackets, settings, audit, liveId };
 }
+
+test("tournament conversion preserves walkovers, active captain links and published access", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "test-token-conversion-only";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const { service, storage, audit, liveId } = environment();
+  const { id } = await service.createRehearsal(owner, randomUUID(), "Double elimination rehearsal", liveId);
+  await service.editTournament(owner, id, { action: "roles", roleIds: operator.roleIds });
+  const initial = await service.tournamentDetail(operator, id);
+  await service.editTournament(operator, id, { action: "walkover", matchId: "u1m1", winner: "a",
+    reason: "No-show", revision: initial.matchRevisions.u1m1, confirmReset: false });
+  const prepared = await service.editTournament(operator, id, { action: "prepare", matchId: "u1m2" });
+  const [a, b] = prepared.deliveries.map((side) => side.token);
+  await service.captainTournament(a, { action: "ready" });
+  const before = await service.tournamentDetail(operator, id);
+  const conversion = { action: "convert-double", revision: before.revision };
+  await assert.rejects(service.editTournament(keepOut, id, conversion), { status: 404 });
+  await assert.rejects(service.editTournament(operator, id, { ...conversion, revision: initial.revision }), { status: 409 });
+  await service.editTournament(operator, id, conversion);
+  const after = await service.tournamentDetail(operator, id);
+  assert.equal(after.published, before.published);
+  assert.equal(after.state.format, "double");
+  assert.deepEqual(after.state.entrants, before.state.entrants);
+  assert.deepEqual(after.state.walkovers, { u1m1: "a" });
+  assert.ok(after.matches.some((match) => match.id === "gf"));
+  assert.equal(after.matchRevisions.u1m2, before.matchRevisions.u1m2);
+  assert.equal((await storage.publicTournamentBroadcast(id, after.matches)).current.label, "Upper round 1 · Match 2");
+  const captain = await service.captainTournament(b, { action: "ready" });
+  assert.equal(captain.match.phase, "ban");
+  assert.equal(captain.match.label, "Upper round 1 · Match 2");
+  assert.equal(audit.find((entry) => entry.operation === "tournament_convert-double").actor_id, operator.actorId);
+  const latest = await service.tournamentDetail(operator, id);
+  await assert.rejects(service.editTournament(operator, id, { ...conversion, revision: latest.revision }), { status: 409 });
+});
+
+test("editable start times are scoped to the tournament and public countdowns only expose published timing", async () => {
+  const { service, storage, settings } = environment();
+  const { id } = await service.createRehearsal(owner, randomUUID(), "OBS countdown rehearsal");
+  await service.editTournament(owner, id, { action: "roles", roleIds: operator.roleIds });
+  const before = await service.tournamentDetail(operator, id);
+  const matchId = before.schedule.saturday[0].matchId;
+  const startsAt = new Date(Date.parse(before.schedule.saturday[0].start) + 15 * 60 * 1000).toISOString();
+  const matchStart = { action: "match-start", matchId, revision: before.revision, startsAt };
+  await assert.rejects(service.editTournament(keepOut, id, matchStart), { status: 404 });
+  await assert.rejects(service.editTournament(operator, id, { ...matchStart, revision: randomUUID() }), { status: 409 });
+  await assert.rejects(service.editTournament(operator, id, { ...matchStart, startsAt: "2026-12-13T15:00:00.000Z" }), { status: 400 });
+  await service.editTournament(operator, id, matchStart);
+  const revised = await service.tournamentDetail(operator, id);
+  assert.equal(revised.schedule.saturday.find((row) => row.matchId === matchId).requestedStart, startsAt);
+  await service.editTournament(operator, id, { action: "broadcast-start", revision: revised.revision, startsAt });
+  const timing = await storage.publicTournamentCountdowns(id);
+  assert.deepEqual(Object.keys(timing).sort(), ["intermission", "serverTime", "startingSoon"]);
+  assert.equal(timing.startingSoon.startsAt, startsAt);
+  assert.equal(JSON.stringify(timing).includes(operator.actorId), false);
+  const latest = await service.tournamentDetail(operator, id);
+  await service.editTournament(operator, id, { ...matchStart, revision: latest.revision, startsAt: null });
+  assert.equal(settings.get(id).matchStarts[matchId], undefined);
+  await service.editTournament(operator, id, { action: "sharing", enabled: false });
+  assert.equal(await storage.publicTournamentCountdowns(id), null);
+});
 
 test("private rehearsal copies bracket layout, scopes access, runs both captains, and returns OBS to the bracket with the map result", async (t) => {
   const previousToken = process.env.WEBSITE_BOT_TOKEN;
@@ -105,6 +169,61 @@ test("private rehearsal copies bracket layout, scopes access, runs both captains
   assert.equal((await service.tournamentHistory(operator, id, latest.historyNext)).history.at(-1).action, "rehearsal_created");
   await assert.rejects(service.tournamentHistory(keepOut, id, latest.historyNext), { status: 404 });
   assert.deepEqual(brackets.get(liveId), liveBefore);
+});
+
+test("editing map scores can shorten or reopen a completed series with confirmation", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "test-token-score-edit-only";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const { service, audit } = environment();
+  const { id } = await service.createRehearsal(owner, randomUUID(), "Score corrections");
+  const detail = () => service.tournamentDetail(owner, id);
+  const series = async (matchId, score, confirmReset = false) => service.editTournament(owner, id, {
+    action: "score", matchId, revision: (await detail()).matchRevisions[matchId], score, confirmReset,
+  });
+  await series("u1m1", { a: 1, b: 0 });
+  await series("u1m2", { a: 1, b: 0 });
+  const matchId = "u2m1";
+  const prepared = await service.editTournament(owner, id, { action: "prepare", matchId });
+  const [a, b] = prepared.deliveries.map((side) => side.token);
+  await service.captainTournament(a, { action: "ready" });
+  await service.captainTournament(b, { action: "ready" });
+  await service.captainTournament(a, { action: "ban", map: "Bind" });
+  await service.captainTournament(b, { action: "ban", map: "Corrode" });
+  await service.captainTournament(a, { action: "rank", maps: ["Haven", "Abyss"], agentVote: false });
+  await service.captainTournament(b, { action: "rank", maps: ["Lotus", "Abyss"], agentVote: false });
+  await service.editTournament(owner, id, { action: "lobby", matchId, code: "TEST-CORRECTION" });
+  await service.editTournament(owner, id, { action: "begin", matchId });
+  const mapScore = async (game, score, confirmReset = false) => service.editTournament(owner, id, {
+    action: "map-result", matchId, revision: (await detail()).matchRevisions[matchId], game, score, confirmReset,
+  });
+  const maps = (value) => value.sessions.find((session) => session.id === matchId).mapScores;
+  await mapScore(1, { a: 13, b: 5 });
+  await mapScore(2, { a: 8, b: 13 });
+  await mapScore(3, { a: 13, b: 9 });
+  assert.deepEqual((await detail()).state.scores[matchId], { a: 2, b: 1 });
+  await assert.rejects(mapScore(2, { a: 13, b: 8 }), /Confirm removal/);
+  assert.equal(maps(await detail()).length, 3);
+  await mapScore(2, { a: 13, b: 8 }, true);
+  const shortened = await detail();
+  assert.deepEqual(shortened.state.scores[matchId], { a: 2, b: 0 });
+  assert.equal(maps(shortened).length, 2);
+  assert.deepEqual(audit.at(-1).new_state.previousRounds, { a: 8, b: 13 });
+  assert.equal(audit.at(-1).new_state.removedMaps.length, 1);
+
+  await mapScore(1, { a: 6, b: 13 });
+  const reopened = await detail();
+  assert.equal(reopened.matches.find((match) => match.id === matchId).complete, false);
+  assert.deepEqual(reopened.state.scores[matchId], { a: 1, b: 1 });
+  await series(matchId, { a: 1, b: 1 });
+  assert.deepEqual(maps(await detail()), maps(reopened));
+  await mapScore(3, { a: 9, b: 13 });
+  assert.deepEqual((await detail()).state.scores[matchId], { a: 1, b: 2 });
+  await assert.rejects(series(matchId, { a: 0, b: 2 }), /clears the saved map scores/);
+  await series(matchId, { a: 0, b: 2 }, true);
+  const overridden = await detail();
+  assert.deepEqual(maps(overridden), []);
+  assert.deepEqual(overridden.state.scores[matchId], { a: 0, b: 2 });
 });
 
 test("ranked preferences respect bans, higher seed breaks ties, and a single no vote skips team agent bans", () => {

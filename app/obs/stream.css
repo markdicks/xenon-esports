@@ -56,6 +56,15 @@ html:has(.obs-overlay), body:has(.obs-overlay) { overflow: hidden; background: #
 .obs-slate--stacked h1 { font-size: clamp(32px, min(10.5vw, 16.5vh), 204px); }
 .obs-slate-copy h1 em { color: var(--obs-green); font-style: normal; }
 .obs-slate-copy p { margin-top: clamp(12px, 3vmin, 38px); color: var(--obs-muted); font-size: clamp(14px, 3.25vmin, 39px); }
+.obs-countdown { display: grid; gap: .35em; justify-items: start; }
+.obs-countdown p { overflow-wrap: anywhere; }
+.obs-countdown [role="timer"] {
+  color: var(--obs-green);
+  font-size: clamp(30px, min(6vw, 10vh), 112px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 850;
+  line-height: 1;
+}
 .obs-slate-art { display: grid; place-items: center; }
 .obs-slate-art img {
   display: block;

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, bracketConfigSchema, bracketStateSchema, lockCheckInSeeds, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
+import { applyBracketScore, bracketConfigSchema, bracketStateSchema, convertToDoubleElimination, lockCheckInSeeds, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
 import { eventIdSchema, valorantEventId, type EventId } from "@/lib/community-contract";
 import type { z } from "zod";
 import { publicTournamentBroadcast } from "@/lib/tournament-storage";
@@ -209,8 +209,11 @@ export async function changeBracket(input: Change) {
     if (input.action === "configure" || input.action === "tournament-configure") {
       if (managed !== (input.action === "tournament-configure")) fail("Use the bracket's own setup controls.");
       const config = input.action === "tournament-configure" ? { ...input.config, entrants: state.entrants } : bracketConfigSchema.parse(input.config);
-      const structure = (value: BracketConfig) => JSON.stringify([value.format, value.entrants, value.roundBestOf, value.finalBestOf]);
-      if (structure(state) !== structure(config)) {
+      const series = (value: BracketConfig) => JSON.stringify([value.entrants, value.roundBestOf, value.finalBestOf]);
+      const seriesChanged = series(state) !== series(config);
+      if (!seriesChanged && state.format === "single" && config.format === "double") {
+        state = convertToDoubleElimination({ ...state, name: config.name });
+      } else if (seriesChanged || state.format !== config.format) {
         if (Object.keys(state.scores).length && !input.confirmReset) fail("Changing entrants, structure or series lengths clears recorded results. Confirm the reset before saving.");
         state = bracketStateSchema.parse({ ...state, ...config, scores: {} });
       } else state = { ...state, name: config.name };

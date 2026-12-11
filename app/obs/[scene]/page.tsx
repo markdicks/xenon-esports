@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { StreamSlate } from "@/components/brackets/StreamSlate";
+import { StreamCountdown } from "@/components/brackets/StreamCountdown";
 
 const scenes = {
   "starting-soon": { title: "Starting Soon", message: "The broadcast will begin shortly." },
@@ -24,6 +25,8 @@ export default async function ScenePage({ params }: { params: Promise<{ scene: s
   const { scene } = await params;
   const info = sceneInfo(scene);
   return <main className="obs-overlay obs-overlay--slate" aria-label={info.title}>
-    <StreamSlate title={info.title} message={info.message} stacked={scene === "starting-soon"} />
+    <StreamSlate title={info.title} message={info.message} stacked={scene === "starting-soon"}>
+      <StreamCountdown kind={scene === "starting-soon" ? "startingSoon" : "intermission"} fallback={info.message} />
+    </StreamSlate>
   </main>;
 }

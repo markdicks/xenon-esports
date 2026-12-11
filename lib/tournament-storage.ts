@@ -2,14 +2,18 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import type { ResolvedMatch } from "@/lib/bracket-contract";
+import { bracketStateSchema, type BracketState, type ResolvedMatch } from "@/lib/bracket-contract";
+import { valorantEventId } from "@/lib/community-contract";
+import { publicCommunityEvent } from "@/lib/community-events";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
-import type { TournamentScheduleConfig } from "@/lib/tournament-schedule";
+import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
   matches: Record<string, VetoMatch>; focus?: string; previous?: string;
   schedule?: TournamentScheduleConfig;
+  matchStarts?: Record<string, string>;
+  broadcastStart?: string;
 };
 
 let initialization: Promise<void> | undefined;
@@ -27,6 +31,31 @@ export function ensureTournamentStorage() {
 
 export function tournamentSettings(raw: unknown): TournamentSettings {
   return (typeof raw === "string" ? JSON.parse(raw) : raw) as TournamentSettings;
+}
+
+export async function tournamentScheduleConfig(settings: TournamentSettings) {
+  if (settings.schedule) return settings.schedule;
+  return defaultTournamentSchedule((await publicCommunityEvent(valorantEventId, false)).settings);
+}
+
+export function countdownTargets(state: BracketState, settings: TournamentSettings, schedule: ReturnType<typeof buildTournamentSchedule>, now: number) {
+  const started = new Set(Object.keys(state.scores));
+  for (const session of Object.values(settings.matches)) {
+    if (session.started && !session.canceled) started.add(session.id);
+  }
+  return tournamentCountdowns(schedule, settings.broadcastStart ?? null, started, now);
+}
+
+export async function publicTournamentCountdowns(id: string) {
+  const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT b.state, a.settings FROM event_brackets b
+    JOIN event_tournament_admin a ON a.bracket_id = b.id WHERE b.id = ? AND b.published = 1 LIMIT 1`, [id]);
+  if (!rows[0]) return null;
+  const state = bracketStateSchema.parse(typeof rows[0].state === "string" ? JSON.parse(rows[0].state) : rows[0].state);
+  const settings = tournamentSettings(rows[0].settings);
+  const config = await tournamentScheduleConfig(settings);
+  const schedule = buildTournamentSchedule(state, config, undefined, settings.matchStarts);
+  const serverTime = Date.now();
+  return { ...countdownTargets(state, settings, schedule, serverTime), serverTime };
 }
 
 export function sameVetoTeams(session: VetoMatch, match: ResolvedMatch) {

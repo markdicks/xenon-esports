@@ -18,7 +18,7 @@ Spectators see updated scores automatically every five seconds while the tab is 
 
 ## Results and corrections
 
-Both scores must be present and exactly one must reach the series winning score before the winner advances. Partial scores can be saved. Corrections preserve unrelated matches and clear only affected later results; clearing recorded downstream scores requires an explicit confirmation. Renaming preserves results. Changing seeds, format or series lengths requires confirming a full results reset. A separate reset control preserves the bracket's seeds, link and audit history.
+Both scores must be present and exactly one must reach the series winning score before the winner advances. Partial scores can be saved. Corrections preserve unrelated matches and clear only affected later results; clearing recorded downstream scores requires an explicit confirmation. Renaming preserves results. A format-only change from single to double elimination keeps the upper-bracket results and adds the lower bracket and grand final. Use **Brackets → Edit setup and seeding → Format**, or **Tournament Admin → Teams & setup → Convert to double elimination** for an adopted tournament. The viewing and OBS links carry over. Other changes to seeds, format or series lengths can reset recorded scores.
 
 Every save checks the last loaded revision, so one staff member cannot silently overwrite another's edit. Failed/unconfirmed saves retain the form; reload the saved bracket before retrying. Draft creation uses a request ID so a repeated submission does not create another bracket.
 

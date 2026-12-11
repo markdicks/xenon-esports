@@ -49,12 +49,12 @@ export function defaultTournamentSchedule(event?: Pick<EventSettings, "startsAt"
 type Day = "friday" | "saturday";
 type Route = { possible: boolean; after: string[] };
 type Feeder = ResolvedMatch["a"];
-type Task = { match: ResolvedMatch; label: string; day: Day; after: string[]; minutes: number; conditional: boolean };
+type Task = { match: ResolvedMatch; label: string; day: Day; after: string[]; minutes: number; conditional: boolean; requestedStart: string | null };
 type Planned = { task: Task; lane: number; start: number; end: number };
 const empty = { possible: false, after: [] };
 const feeders = (match: ResolvedMatch) => [match.a, match.b].flatMap((source) => "seed" in source ? [] : ["winner" in source ? source.winner : source.loser]);
 
-function buildTasks(state: BracketState, config: TournamentScheduleConfig, matches: ResolvedMatch[]) {
+function buildTasks(state: BracketState, config: TournamentScheduleConfig, matches: ResolvedMatch[], matchStarts: Record<string, string>) {
   const title = state.format === "single" ? matches.at(-1)! : matches.find((match) => match.id === "gf")!;
   const saturday = new Set([title.id, ...feeders(title)]);
   const withdrawn = new Set(state.withdrawnSeeds);
@@ -81,7 +81,8 @@ function buildTasks(state: BracketState, config: TournamentScheduleConfig, match
       continue;
     }
     const minutes = match.bestOf === 1 ? config.bo1Minutes : match.bestOf === 3 ? config.bo3Minutes : config.bo5Minutes;
-    tasks.push({ match, label, day: group, after, minutes, conditional });
+    const requestedStart = Object.hasOwn(matchStarts, match.id) ? matchStarts[match.id] : null;
+    tasks.push({ match, label, day: group, after, minutes, conditional, requestedStart });
     paths.set(match.id, { winner: { possible: !match.complete || Boolean(match.winner && !withdrawn.has(match.winner.seed)), after: [match.id] },
       loser: { possible: !match.complete || Boolean(match.loser && !withdrawn.has(match.loser.seed)), after: [match.id] } });
   }
@@ -90,8 +91,10 @@ function buildTasks(state: BracketState, config: TournamentScheduleConfig, match
 
 function place(tasks: Task[], start: number, lanes: number, known: Map<string, number>, firstFinal: number, titleId: string) {
   const clocks = Array.from({ length: lanes }, () => start);
+  const upcomingClocks = [...clocks];
   const remaining = [...tasks];
   const local = new Set(tasks.map(({ match }) => match.id));
+  const completed = new Set(tasks.filter(({ match }) => match.complete).map(({ match }) => match.id));
   const placed: Planned[] = [];
   const critical = new Map<string, number>();
   for (const task of [...tasks].reverse()) {
@@ -100,8 +103,12 @@ function place(tasks: Task[], start: number, lanes: number, known: Map<string, n
   }
   while (remaining.length) {
     const candidates = remaining.filter((task) => task.after.every((id) => !local.has(id) || known.has(id))).map((task) => {
-      const earliest = Math.max(start, ...task.after.map((id) => known.get(id) ?? start), task.match.id === titleId ? firstFinal : start);
-      const openings = clocks.map((clock) => Math.max(earliest, clock));
+      const requested = task.requestedStart ? Date.parse(task.requestedStart) : start;
+      // A manually timed match can start as soon as its actual completed feeders and lane are free.
+      const manual = task.requestedStart !== null && !task.match.complete;
+      const dependencies = manual ? task.after.filter((id) => !completed.has(id)) : task.after;
+      const earliest = Math.max(start, requested, ...dependencies.map((id) => known.get(id) ?? start), task.match.id === titleId ? firstFinal : start);
+      const openings = (manual ? upcomingClocks : clocks).map((clock) => Math.max(earliest, clock));
       const availableAt = Math.min(...openings);
       return { task, lane: openings.indexOf(availableAt), start: availableAt };
     });
@@ -111,15 +118,16 @@ function place(tasks: Task[], start: number, lanes: number, known: Map<string, n
     if (!next) break;
     const end = next.start + next.task.minutes * minute;
     placed.push({ ...next, end });
-    clocks[next.lane] = end;
+    clocks[next.lane] = Math.max(clocks[next.lane], end);
+    if (!next.task.match.complete) upcomingClocks[next.lane] = end;
     known.set(next.task.match.id, end);
     remaining.splice(remaining.indexOf(next.task), 1);
   }
-  return placed;
+  return placed.sort((a, b) => a.start - b.start || a.lane - b.lane);
 }
 
-export function buildTournamentSchedule(state: BracketState, config: TournamentScheduleConfig, matches = resolveBracket(state).matches) {
-  const { title, tasks, skipped } = buildTasks(state, config, matches);
+export function buildTournamentSchedule(state: BracketState, config: TournamentScheduleConfig, matches = resolveBracket(state).matches, matchStarts: Record<string, string> = {}) {
+  const { title, tasks, skipped } = buildTasks(state, config, matches, matchStarts);
   const times = new Map<string, number>();
   const fridayCutoff = Date.parse(config.fridayEnd);
   const friday = place(tasks.filter((task) => task.day === "friday"), Date.parse(config.fridayStart), config.fridayLanes, times, 0, title.id);
@@ -133,18 +141,38 @@ export function buildTournamentSchedule(state: BracketState, config: TournamentS
   const saturdaySlots = saturday.filter((entry) => entry.end <= saturdayCutoff);
   const summarize = (entry: Planned, slots: Planned[]) => {
     const { match } = entry.task;
-    const overlap = slots.some((other) => other !== entry && entry.start < other.end && other.start < entry.end);
+    const overlap = slots.some((other) => other.lane !== entry.lane && entry.start < other.end && other.start < entry.end);
     const admin = entry.task.day === "saturday" ? config.saturdayAdmin : entry.lane === 0 ? config.adminA : config.adminB;
-    return { matchId: match.id, label: entry.task.label, bestOf: match.bestOf, lane: entry.lane + 1, admin: admin ?? null, overlap,
+    return { matchId: match.id, label: entry.task.label, bestOf: match.bestOf, lane: entry.lane + 1, admin: admin ?? null, overlap, requestedStart: entry.task.requestedStart,
       start: iso(entry.start), end: iso(entry.end), teams: [match.teamA?.name ?? match.sourceA, match.teamB?.name ?? match.sourceB],
       status: match.complete ? "completed" : entry.task.conditional ? "conditional" : match.ready ? "ready" : "awaiting teams" };
   };
   const fridayPlan = fridaySlots.map((entry) => summarize(entry, fridaySlots));
   const saturdayPlan = saturdaySlots.map((entry) => summarize(entry, saturdaySlots));
-  const labels = (entries: Planned[]) => entries.map((entry) => ({ matchId: entry.task.match.id, label: entry.task.label }));
+  const labels = (entries: Planned[]) => entries.map((entry) => ({ matchId: entry.task.match.id, label: entry.task.label,
+    start: iso(entry.start), requestedStart: entry.task.requestedStart }));
   return { config, friday: fridayPlan, saturday: saturdayPlan, skipped,
     fridayAdminsNeeded: fridayPlan.some((row) => row.overlap) ? 2 : fridayPlan.length ? 1 : 0,
     assignmentsNeeded: [...fridayPlan, ...saturdayPlan].filter((row) => row.status !== "completed" && !row.admin).length,
     overflow: labels(overflow), saturdayOverflow: labels(saturday.filter((entry) => entry.end > saturdayCutoff)),
     fridayEstimatedEnd: friday.length ? iso(Math.max(...friday.map((entry) => entry.end))) : null };
+}
+
+type CountdownTarget = { startsAt: string; label: string };
+export type TournamentCountdowns = { startingSoon: CountdownTarget | null; intermission: CountdownTarget | null };
+
+export function tournamentCountdowns(schedule: ReturnType<typeof buildTournamentSchedule>, startsAt: string | null, started: ReadonlySet<string>, now: number): TournamentCountdowns {
+  const today = sastMidnight(now);
+  const slots = [...schedule.friday, ...schedule.saturday].filter((slot) => slot.status !== "conditional" && sastMidnight(Date.parse(slot.start)) >= today);
+  const opening = slots[0];
+  const next = slots.find((slot) => slot.status !== "completed" && !started.has(slot.matchId));
+  const target = (slot: (typeof slots)[number] | undefined) => slot ? { startsAt: slot.start, label: slot.teams.join(" vs ") } : null;
+  return { startingSoon: startsAt ? { startsAt, label: "Broadcast starts in" } : target(opening), intermission: target(next) };
+}
+
+export function isStartInScheduleWindow(startAt: string, dayName: Day, config: TournamentScheduleConfig) {
+  const dayStart = Date.parse(dayName === "friday" ? config.fridayStart : config.saturdayStart);
+  const cutoff = dayName === "friday" ? Date.parse(config.fridayEnd) : sastMidnight(dayStart) + day;
+  const value = Date.parse(startAt);
+  return value >= dayStart && value < cutoff;
 }

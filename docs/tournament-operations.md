@@ -27,7 +27,7 @@ Both GitHub main branches were pulled. The website was at `a22b75b` and the bot 
 
 1. Open the tournament in **Community events → Tournament Admin → Broadcast**. Copy **Starting Soon**, **Intermission**, and **Bracket** into separate Browser Sources. Set **Width** to **1920** and **Height** to **1080** for each source. [OBS Browser Source](https://obsproject.com/kb/browser-source)
 2. The source shows **Brackets coming soon** until the bracket is published. It refreshes scores and corrections every five seconds and cycles through rounds and groups of up to four matches every 12 seconds. If the website cannot return scores, it hides match data and retries. Unpublishing switches the overlay back to waiting on its next refresh.
-3. Starting Soon and Intermission can be opened before publishing. The bracket link shows a waiting screen until viewing is enabled. Anyone with the link can view the published bracket. Keep roster and contact details in the staff dashboard.
+3. Copy the tournament's **Starting Soon** and **Intermission** URLs from **Broadcast** to enable countdowns. Starting Soon follows the first scheduled game on the broadcast day, or a custom broadcast start set in that tab. Intermission follows the next scheduled match that hasn't started. The countdowns read the published bracket, so enable viewing before going live. Anyone with the link can view the published bracket. Keep roster and contact details in the staff dashboard.
 
 ## Priorities after this phase
 
@@ -61,7 +61,11 @@ Open a tournament under **Community events → Tournament Admin**. **Flex schedu
 
 Under **Schedule settings and match admins**, set Friday and Saturday kickoffs, the Friday cutoff, the number of Friday lanes, and estimated BO1, BO3 and BO5 slot lengths. Assign each lane using the match admin’s Discord user ID. A lane assignment does not grant tournament access. The default 50-, 140-, and 230-minute slots include veto and turnaround. Set an earliest final time if you need to hold the final for the stream schedule.
 
-Byes have no time slot. Use **Match controls → Record walkover** to award the match to the advancing team and enter a private reason. The bracket and schedule update, with both entrants still in the tournament record. A correction that changes later results requires confirmation. Friday overflow is flagged in the schedule so organisers can add the second lane, move kickoff earlier, or adjust the slot lengths before publishing match times.
+Use **Edit start time** on a match in **Schedule** to set its earliest start in SAST. The schedule updates around feeders and available lanes, and the Intermission overlay follows the resulting time. Choose **Use automatic time** to remove the override.
+
+To correct results, choose the match under **Matches → Scores**. Edit a recorded game’s round score to recalculate the series and bracket. Use **Edit series score** to enter map wins directly. Confirm any correction that would clear saved maps or later bracket results.
+
+Byes have no time slot. Use **Matches → Walkovers and veto options** to award the match to the advancing team and enter a private reason. The bracket and schedule update, with both entrants still in the tournament record. A correction that changes later results requires confirmation. Friday overflow is flagged in the schedule so organisers can add the second lane, move kickoff earlier, or adjust the slot lengths before publishing match times.
 
 ## Close signups and prepare check-in seeds
 

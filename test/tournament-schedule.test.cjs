@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load-typescript.cjs");
 
-const { buildTournamentSchedule, defaultTournamentSchedule, tournamentScheduleSchema } = load("lib/tournament-schedule.ts");
+const { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, tournamentScheduleSchema } = load("lib/tournament-schedule.ts");
 const { applyBracketScore, applyBracketWalkover, resolveBracket, withdrawBracketSeed } = load("lib/bracket-contract.ts");
 const base = defaultTournamentSchedule();
 const adminA = { id: "111111111111111111", name: "Friday admin A" };
@@ -96,4 +96,31 @@ test("double elimination reserves a Saturday reset only while the lower side can
     return applyBracketScore(bracket, id, { a: Math.ceil(bestOf / 2), b: 0 }).state;
   }, state);
   assert.equal(buildTournamentSchedule(finished, config).saturday.some((row) => row.matchId === "gr"), false);
+});
+
+test("a manual start can move a match earlier after a completed match frees the lane", () => {
+  const state = fixture(4);
+  const matchId = "u1m2";
+  const requested = "2026-12-12T14:15:00.000Z";
+  const pending = buildTournamentSchedule(state, base, undefined, { [matchId]: requested });
+  assert.equal(pending.saturday.find((row) => row.matchId === matchId).start, "2026-12-12T14:50:00.000Z");
+  const played = applyBracketScore(state, "u1m1", { a: 1, b: 0 }).state;
+  const adjusted = buildTournamentSchedule(played, base, undefined, { [matchId]: requested });
+  assert.equal(adjusted.saturday.find((row) => row.matchId === matchId).start, requested);
+  assert.equal(adjusted.saturday.find((row) => row.matchId === "u2m1").start, "2026-12-12T15:05:00.000Z");
+  const countdowns = tournamentCountdowns(adjusted, null, new Set(), Date.parse(base.saturdayStart));
+  assert.equal(countdowns.startingSoon.startsAt, base.saturdayStart);
+  assert.equal(countdowns.intermission.startsAt, requested);
+});
+
+test("countdowns skip old days and move from the next match when it begins", () => {
+  const schedule = buildTournamentSchedule(fixture(8), base);
+  const now = Date.parse("2026-12-12T14:01:00.000Z");
+  const next = schedule.saturday[0], second = schedule.saturday[1];
+  assert.equal(tournamentCountdowns(schedule, null, new Set(), now).intermission.startsAt, next.start);
+  const broadcast = "2026-12-12T13:55:00.000Z";
+  const targets = tournamentCountdowns(schedule, broadcast, new Set([next.matchId]), now);
+  assert.equal(targets.startingSoon.startsAt, broadcast);
+  assert.equal(targets.intermission.startsAt, second.start);
+  assert.equal(tournamentCountdowns(schedule, null, new Set(schedule.saturday.map((slot) => slot.matchId)), now).intermission, null);
 });

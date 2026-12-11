@@ -179,6 +179,12 @@ export function applyBracketScore(state: BracketState, id: string, score: Series
   return { state: bracketStateSchema.parse(next), cleared };
 }
 
+export function convertToDoubleElimination(state: BracketState): BracketState {
+  if (state.format !== "single") throw Object.assign(Error("This bracket must be single elimination before it can be converted."), { status: 409 });
+  // The double-elimination upper bracket keeps the same match IDs, seed paths and series lengths.
+  return bracketStateSchema.parse({ ...state, format: "double" });
+}
+
 export function applyBracketWalkover(state: BracketState, id: string, winner: "a" | "b" | null) {
   state = bracketStateSchema.parse(state);
   const before = resolveBracket(state).matches;

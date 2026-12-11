@@ -1,25 +1,27 @@
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, applyBracketWalkover, bracketStateSchema, lockCheckInSeeds, resolveBracket, type BracketState, type ResolvedMatch, type SeriesScore } from "@/lib/bracket-contract";
+import { applyBracketScore, applyBracketWalkover, bracketStateSchema, convertToDoubleElimination, lockCheckInSeeds, resolveBracket, type BracketState, type ResolvedMatch, type SeriesScore } from "@/lib/bracket-contract";
 import { auditBracket, ensureBracketTables } from "@/lib/brackets";
 import { communityError as fail } from "@/lib/community-security";
 import { valorantEventId } from "@/lib/community-contract";
-import { publicCommunityEvent } from "@/lib/community-events";
-import { ensureTournamentStorage, sameVetoTeams, tournamentSettings, type TournamentSettings } from "@/lib/tournament-storage";
+import { countdownTargets, ensureTournamentStorage, sameVetoTeams, tournamentScheduleConfig, tournamentSettings, type TournamentSettings } from "@/lib/tournament-storage";
 import { applyVetoAction, availableVetoMaps, competitiveMaps, vetoMaps, vetoPhase, vetoSummary, type CaptainPanel, type VetoAction, type VetoMatch } from "@/lib/tournament-veto";
-import { buildTournamentSchedule, defaultTournamentSchedule, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
+import { buildTournamentSchedule, isStartInScheduleWindow, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
 
 export type TournamentActor = { guildId: string; actorId: string; actorName: string; owner: boolean; communityManager: boolean; roleIds: string[] };
 type BracketRow = RowDataPacket & { id: string; guild_id: string; event_id: string; revision: string; state: unknown; published: number };
 type Edit = { action: "roles"; roleIds: string[] } | { action: "captain"; team: string; captainId: string }
   | { action: "entrants"; revision: string; entrants: string[] } | { action: "sharing"; enabled: boolean }
+  | { action: "convert-double"; revision: string }
   | { action: "prepare" | "begin" | "focus" | "cancel"; matchId: string }
   | { action: "delivery"; matchId: string; generation: string; side: 0 | 1 }
   | { action: "lobby"; matchId: string; code: string } | { action: "score"; matchId: string; revision: string; score: SeriesScore; confirmReset: boolean }
-  | { action: "map-result"; matchId: string; revision: string; game: number; score: { a: number; b: number } }
+  | { action: "map-result"; matchId: string; revision: string; game: number; score: { a: number; b: number }; confirmReset?: boolean }
   | { action: "walkover"; matchId: string; revision: string; winner: "a" | "b" | null; reason: string; confirmReset: boolean }
   | { action: "schedule"; revision: string; schedule: TournamentScheduleConfig }
+  | { action: "match-start"; revision: string; matchId: string; startsAt: string | null }
+  | { action: "broadcast-start"; revision: string; startsAt: string | null }
   | { action: "overview" };
 
 const decodeBracket = (raw: unknown) => bracketStateSchema.parse(typeof raw === "string" ? JSON.parse(raw) : raw);
@@ -86,20 +88,16 @@ export async function tournamentDetail(actor: TournamentActor, id: string) {
   const settings = await settingsFor(db, row.id);
   if (!visible(actor, settings)) fail("Tournament unavailable.", 404);
   const state = decodeBracket(row.state);
-  const [activity, scheduleConfig] = await Promise.all([readHistory(row.id, null), settings.schedule ?? defaultSchedule()]);
+  const [activity, scheduleConfig] = await Promise.all([readHistory(row.id, null), tournamentScheduleConfig(settings)]);
   const bracket = resolveBracket(state);
+  const schedule = buildTournamentSchedule(state, scheduleConfig, bracket.matches, settings.matchStarts);
   return { id: row.id, revision: row.revision, state, ...bracket, published: Boolean(row.published), rehearsal: settings.rehearsal,
-    schedule: buildTournamentSchedule(state, scheduleConfig, bracket.matches),
+    schedule, broadcastStart: settings.broadcastStart ?? null, countdowns: countdownTargets(state, settings, schedule, Date.now()),
     matchRevisions: Object.fromEntries(bracket.matches.map((match) => [match.id, matchRevision(match, settings)])),
     roleIds: settings.roles, canManageRoles: mayManageRoles(actor, settings), captains: settings.captains, focus: settings.focus,
     sessions: Object.values(settings.matches).map((session) => ({ ...vetoSummary(session), delivered: session.sides.map((side) => Boolean(side.delivered)),
       mapScores: session.mapScores ?? [], lobbySaved: Boolean(session.lobbyCode) })),
     ...activity };
-}
-
-async function defaultSchedule() {
-  const event = await publicCommunityEvent(valorantEventId, false);
-  return defaultTournamentSchedule(event.settings);
 }
 
 async function readHistory(id: string, before: number | null) {
@@ -215,6 +213,28 @@ function startVeto(id: string, settings: TournamentSettings, match: ReturnType<t
   return session;
 }
 
+function updateMapResult(session: VetoMatch | undefined, match: ResolvedMatch, edit: Extract<Edit, { action: "map-result" }>) {
+  if (!session?.started || !sameVetoTeams(session, match)) fail("Choose a match with a recorded or active map.");
+  const maps = vetoMaps(session);
+  const played = session.mapScores ?? [];
+  const index = edit.game - 1;
+  const previousRounds = played[index];
+  if (!maps[index] || index > played.length) fail("This map result changed. Reload the match before saving.");
+  if (!previousRounds && (session.canceled || match.complete)) fail("Only an active match can record another map result.");
+  if (!played.length && (match.score.a !== null || match.score.b !== null)) fail("Clear the manual series score before recording individual maps.");
+  if (edit.score.a === edit.score.b) fail("A map score must have a winner.", 400);
+
+  const mapScores = [...played];
+  mapScores[index] = edit.score;
+  const score = { a: 0, b: 0 };
+  const winsNeeded = Math.ceil(match.bestOf / 2);
+  const decidedAt = mapScores.findIndex((rounds) => ++score[rounds.a > rounds.b ? "a" : "b"] === winsNeeded);
+  const removedMaps = decidedAt < 0 ? [] : maps.slice(decidedAt + 1, mapScores.length);
+  if (removedMaps.length && !edit.confirmReset) fail("This correction ends the series earlier. Confirm removal of the later map scores before saving.");
+  session.mapScores = decidedAt < 0 ? mapScores : mapScores.slice(0, decidedAt + 1);
+  return { score, map: maps[index], previousRounds: previousRounds ?? null, removedMaps };
+}
+
 export async function editTournament(actor: TournamentActor, id: string, edit: Edit) {
   return transaction(async (c) => {
     const row = await rowFor(c, id, actor.guildId, true);
@@ -236,6 +256,32 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
       if (row.revision !== edit.revision) fail("The tournament changed. Reload before saving its schedule.");
       settings.schedule = edit.schedule;
       detail = { ...edit.schedule };
+    } else if (edit.action === "broadcast-start" || edit.action === "match-start") {
+      if (row.revision !== edit.revision) fail("The tournament changed. Refresh before saving start times.");
+      if (edit.action === "broadcast-start") {
+        detail = { previousStart: settings.broadcastStart ?? null, startsAt: edit.startsAt };
+        if (edit.startsAt) settings.broadcastStart = edit.startsAt;
+        else delete settings.broadcastStart;
+      } else {
+        const match = resolveBracket(state).matches.find((item) => item.id === edit.matchId);
+        const session = settings.matches[edit.matchId];
+        if (!match || match.complete || state.scores[match.id] || (session?.started && !session.canceled)) fail("Choose a match that has not started.");
+        const config = await tournamentScheduleConfig(settings);
+        const schedule = buildTournamentSchedule(state, config, undefined, settings.matchStarts);
+        const day = [...schedule.friday, ...schedule.overflow].some((item) => item.matchId === match.id) ? "friday"
+          : [...schedule.saturday, ...schedule.saturdayOverflow].some((item) => item.matchId === match.id) ? "saturday" : null;
+        if (edit.startsAt && (!day || !isStartInScheduleWindow(edit.startsAt, day, config))) fail("Choose a start time within this match’s scheduled day and kickoff window.", 400);
+        settings.matchStarts ??= {};
+        detail = { matchId: match.id, previousStart: settings.matchStarts[match.id] ?? null, startsAt: edit.startsAt };
+        if (edit.startsAt) settings.matchStarts[match.id] = edit.startsAt;
+        else delete settings.matchStarts[match.id];
+      }
+    } else if (edit.action === "convert-double") {
+      if (row.revision !== edit.revision) fail("The tournament changed. Refresh it before converting the bracket.");
+      state = convertToDoubleElimination(state);
+      const labels = new Map(resolveBracket(state).matches.map((match) => [match.id, match.label]));
+      for (const session of Object.values(settings.matches)) session.label = labels.get(session.id) ?? session.label;
+      detail = { from: "single", to: "double" };
     } else if (edit.action === "captain") {
       if (!state.entrants.includes(edit.team) || !edit.team) fail("Choose an entrant in this tournament.", 400);
       if (Object.values(settings.matches).some((session) => !session.canceled && session.sides.some((side) => side.name === edit.team)
@@ -279,25 +325,21 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
         const session = settings.matches[match.id];
         let score: SeriesScore = edit.score;
         if (edit.action === "map-result") {
-          if (!session?.started || session.canceled || !sameVetoTeams(session, match) || match.complete) fail("Only an active match can record another map result.");
-          const maps = vetoMaps(session);
-          const mapScores = session.mapScores || [];
-          if (edit.game !== mapScores.length + 1 || !maps[edit.game - 1]) fail("This map result changed. Reload the match before saving.");
-          if ((!mapScores.length && (match.score.a !== null || match.score.b !== null)) || edit.score.a === edit.score.b) fail("Record a winning team for the map, or use the series score controls.", 400);
-          session.mapScores = [...mapScores, edit.score];
-          score = { a: session.mapScores.filter((map) => map.a > map.b).length, b: session.mapScores.filter((map) => map.b > map.a).length };
-          detail = { ...detail, map: maps[edit.game - 1], rounds: edit.score };
+          const result = updateMapResult(session, match, edit);
+          score = result.score;
+          detail = { ...detail, map: result.map, rounds: edit.score, previousRounds: result.previousRounds, removedMaps: result.removedMaps };
         } else if (session?.mapScores?.length) {
+          if (score.a === match.score.a && score.b === match.score.b) return { success: true, rehearsal: settings.rehearsal };
           if (!edit.confirmReset) fail("Confirm that changing the series score clears the saved map scores.");
           delete session.mapScores;
         }
         const result = applyBracketScore(state, match.id, score);
-        if (result.cleared.length && (edit.action === "map-result" || !edit.confirmReset)) fail("This correction changes later results. Confirm the reset before saving a series score.");
+        if (result.cleared.length && !edit.confirmReset) fail("This correction changes later bracket results. Confirm the reset before saving.");
         state = result.state;
         reconcileSessions(settings, state);
         settings.previous = match.id;
         if (settings.focus === match.id) delete settings.focus;
-        detail = { ...detail, score, cleared: result.cleared };
+        detail = { ...detail, previousScore: match.score, score, cleared: result.cleared };
       } else if (edit.action === "prepare") {
         const session = startVeto(id, settings, match, actor);
         if (settings.rehearsal) { session.sides.forEach((side) => { side.delivered = true; }); settings.focus ??= session.id; }

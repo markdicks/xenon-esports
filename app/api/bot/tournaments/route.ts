@@ -23,6 +23,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...tournament, action: z.literal("overview") }).strict(),
   z.object({ ...tournament, action: z.literal("roles"), accessRoleIds: ids }).strict(),
   z.object({ ...tournament, action: z.literal("entrants"), revision: z.string().uuid(), entrants: z.array(name(80)).min(2).max(256) }).strict(),
+  z.object({ ...tournament, action: z.literal("convert-double"), revision: z.string().uuid() }).strict(),
   z.object({ ...tournament, action: z.literal("captain"), team: name(80), captainId: discordId }).strict(),
   z.object({ ...tournament, action: z.literal("sharing"), enabled: z.boolean() }).strict(),
   z.object({ ...match, action: z.enum(["prepare", "begin", "focus", "cancel"]) }).strict(),
@@ -30,10 +31,12 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...match, action: z.literal("lobby"), code: z.string().trim().max(48).regex(/^[A-Za-z0-9-]*$/) }).strict(),
   z.object({ ...match, action: z.literal("score"), revision: resultRevision, score: seriesScoreSchema, confirmReset: z.boolean() }).strict(),
   z.object({ ...match, action: z.literal("map-result"), revision: resultRevision, game: z.number().int().min(1).max(5),
-    score: z.object({ a: z.number().int().min(0).max(99), b: z.number().int().min(0).max(99) }).strict() }).strict(),
+    score: z.object({ a: z.number().int().min(0).max(99), b: z.number().int().min(0).max(99) }).strict(), confirmReset: z.boolean().default(false) }).strict(),
   z.object({ ...match, action: z.literal("walkover"), revision: resultRevision, winner: z.enum(["a", "b"]).nullable(),
     reason: name(250), confirmReset: z.boolean() }).strict(),
   z.object({ ...tournament, action: z.literal("schedule"), revision: z.string().uuid(), schedule: tournamentScheduleSchema }).strict(),
+  z.object({ ...match, action: z.literal("match-start"), revision: z.string().uuid(), startsAt: z.iso.datetime().nullable() }).strict(),
+  z.object({ ...tournament, action: z.literal("broadcast-start"), revision: z.string().uuid(), startsAt: z.iso.datetime().nullable() }).strict(),
 ]);
 
 export async function POST(request: Request) {

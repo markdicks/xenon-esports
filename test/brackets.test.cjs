@@ -88,6 +88,28 @@ test("renaming preserves results, structural edits and downstream corrections re
   b = (await f.change(b, { action: "configure", config: changed, confirmReset: true })).bracket;
   assert.deepEqual(b.state.scores, {}); assert.equal(f.data().history.at(-1).before.state.entrants[0], "TEST one"); assert.equal(f.data().history.at(-1).after.state.entrants[0], "TEST changed");
 });
+test("converting a published single bracket keeps results and sends upper losses to the lower bracket", async () => {
+  const f = fixture();
+  let b = (await f.create()).bracket;
+  for (const [matchId, score] of [["u1m1", { a: 2, b: 0 }], ["u1m2", { a: 0, b: 2 }], ["u2m1", { a: 3, b: 0 }]]) {
+    b = (await f.change(b, { action: "score", matchId, score })).bracket;
+  }
+  b = (await f.change(b, { action: "sharing", enabled: true })).bracket;
+  assert.ok(b.champion);
+  const setup = { ...config(), format: "double" };
+  await assert.rejects(f.change(b, { action: "configure", config: { ...setup, roundBestOf: 1 }, confirmReset: false }), /Confirm the reset/);
+  const converted = (await f.change(b, { action: "configure", config: setup, confirmReset: false })).bracket;
+  assert.equal(converted.id, b.id);
+  assert.equal(converted.enabled, true);
+  assert.equal(converted.state.format, "double");
+  assert.deepEqual(converted.state.entrants, b.state.entrants);
+  assert.deepEqual(converted.state.scores, b.state.scores);
+  assert.equal(converted.matches.find((match) => match.id === "u2m1").bestOf, b.state.finalBestOf);
+  assert.deepEqual(converted.matches.find((match) => match.id === "l1m1").teamA, b.matches.find((match) => match.id === "u1m1").loser);
+  assert.equal(converted.champion, null);
+  assert.equal((await f.api.publicBracket(b.id)).state.format, "double");
+});
+
 test("staff API requires the existing bot secret and rejects actor, arbitrary key and action spoofing", async (t) => {
   const previous = process.env.WEBSITE_BOT_TOKEN; process.env.WEBSITE_BOT_TOKEN = "TEST bracket secret";
   t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
