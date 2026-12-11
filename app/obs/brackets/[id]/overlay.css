@@ -31,5 +31,16 @@ html:has(.obs-overlay), body:has(.obs-overlay) { background: transparent; overfl
 .obs-winner { background: #1a443e; color: #b7ffef; border-radius: .25em; }
 .obs-champion { width: fit-content; padding: .45em .75em; margin-top: .45em; }
 .obs-champion strong { color: #fff; margin-left: .35em; }
+.obs-veto{width:min(100%,1320px)}
+.obs-veto .obs-board-header,.obs-veto .obs-match,.obs-veto-maps,.obs-previous{background:#1b1327;border:1px solid #a05e8a}
+.obs-veto .obs-board-header p,.obs-veto .obs-match header,.obs-veto-maps > span,.obs-previous > span{color:#ffc4e3}
+.obs-veto .obs-match header strong{color:#fff;font-size:1.6em;overflow-wrap:anywhere}
+.obs-veto .obs-match p{margin-top:.4em;color:#ebd6eb;font-size:.88em}
+.obs-veto .obs-match p strong{color:#fff;margin-left:.4em}
+.obs-veto-maps{display:flex;flex-wrap:wrap;align-items:center;gap:.7em;margin-top:.5em;border-radius:.65em;padding:.5em .75em;font-size:.82em}
+.obs-veto-maps ol{display:flex;flex-wrap:wrap;gap:.4em;counter-reset:map}
+.obs-veto-maps li{border-radius:.3em;background:#3f2441;padding:.3em .55em;counter-increment:map;list-style:none}
+.obs-veto-maps li::before{content:counter(map) '. ';color:#f3a2ce}
+.obs-previous{max-width:45%;display:grid;gap:.2em;padding:.45em .65em;border-radius:.5em;font-size:.72em;overflow-wrap:anywhere}
 @media (max-width: 540px) and (orientation: portrait) { .obs-matches { grid-template-columns: 1fr; } }
 @media (max-height: 380px) { .obs-overlay { --obs-padding: 8px; } .obs-overlay h1 { font-size: 18px; } .obs-match { padding: .32em .5em; } }

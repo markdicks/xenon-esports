@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { broadcastPages } from "@/lib/bracket-broadcast";
 import type { ResolvedMatch } from "@/lib/bracket-contract";
+import type { VetoSummary } from "@/lib/tournament-veto";
 import { usePublishedBracket } from "./usePublishedBracket";
 
 function MatchCard({ match }: { match: ResolvedMatch }) {
@@ -19,6 +20,22 @@ function MatchCard({ match }: { match: ResolvedMatch }) {
   </article>;
 }
 
+const vetoHeadlines = { ready: "Match starting soon", ban: "Map bans", rank: "Map preferences", agents: "Agent bans", complete: "Veto complete", playing: "Match underway", canceled: "Veto closed" };
+
+function BroadcastVeto({ match, rehearsal }: { match: VetoSummary; rehearsal: boolean }) {
+  return <section className="obs-board obs-veto" aria-label="Match veto preview">
+    <header className="obs-board-header"><div><p>{rehearsal ? "TEST TOURNAMENT" : "Xenon Esports · VALORANT"} · {match.label}</p><h1>{vetoHeadlines[match.phase]}</h1></div><span className="obs-page-count">BEST OF {match.bestOf}</span></header>
+    <div className="obs-matches">{match.sides.map((team) => <article key={team.name} className="obs-match">
+      <header><strong>{team.name}</strong><span>{team.ready ? "Active" : "Link sent"}</span></header>
+      {match.phase !== "ready" ? <p>Map ban <strong>{team.ban || (team.banned ? "Locked" : "Choosing")}</strong></p> : null}
+      {team.picks ? <p>Preferences <strong>{team.picks.join(" → ")}</strong></p> : match.phase === "rank" && team.ranked ? <p>Preferences locked</p> : null}
+      {team.agents ? <p>Agent bans <strong>{team.agents.join(" · ")}</strong></p> : match.phase === "agents" && team.agentsSubmitted ? <p>Agent bans locked</p> : null}
+    </article>)}</div>
+    {match.maps.length ? <div className="obs-veto-maps"><span>Map order</span><ol>{match.maps.map((name) => <li key={name}>{name}</li>)}</ol>
+      {match.agentBanEnabled === false ? <span>Standard agent selection</span> : match.agentBanEnabled ? <span>Agent bans enabled</span> : null}</div> : null}
+  </section>;
+}
+
 export function BroadcastBracket({ id }: { id: string | null }) {
   const { bracket, status } = usePublishedBracket(id);
   const pages = useMemo(() => bracket ? broadcastPages(bracket.matches, bracket.state.format) : [], [bracket]);
@@ -30,13 +47,17 @@ export function BroadcastBracket({ id }: { id: string | null }) {
     return () => clearInterval(timer);
   }, [count, status]);
   const page = count ? pages[index % count] : null;
+  const broadcast = bracket?.broadcast;
+  const previous = broadcast?.previous;
   return <main className="obs-overlay" aria-label="Xenon Esports tournament bracket overlay">
     {status !== "ready" || !bracket || !page ? <section className="obs-waiting" role="status">
       <p>Xenon Esports · Tournament bracket</p>
       <h1>{status === "unavailable" ? "Scores temporarily unavailable" : "Brackets coming soon"}</h1>
-    </section> : <section className="obs-board">
-      <header className="obs-board-header"><div><p>Xenon Esports · {page.heading}</p><h1>{bracket.state.name}</h1></div>
-        {count > 1 ? <span className="obs-page-count">Page {index % count + 1} of {count}</span> : null}</header>
+    </section> : broadcast?.current ? <BroadcastVeto match={broadcast.current} rehearsal={broadcast.rehearsal} /> : <section className="obs-board">
+      <header className="obs-board-header"><div><p>{broadcast?.rehearsal ? "TEST TOURNAMENT" : "Xenon Esports"} · {page.heading}</p><h1>{bracket.state.name}</h1></div>
+        {previous ? <div className="obs-previous"><span>Previous match</span><strong>{previous.teams[0]} {previous.score.a ?? "–"} : {previous.score.b ?? "–"} {previous.teams[1]}</strong>
+          {previous.map ? <span>{previous.map.name} · {previous.map.a} : {previous.map.b}</span> : null}</div>
+          : count > 1 ? <span className="obs-page-count">Page {index % count + 1} of {count}</span> : null}</header>
       <div className="obs-matches">{page.matches.map((match) => <MatchCard key={match.id} match={match} />)}</div>
       {bracket.champion ? <p className="obs-champion">Champion <strong>{bracket.champion.name}</strong></p> : null}
     </section>}

@@ -4,6 +4,8 @@ import { getDbPool } from "@/lib/db";
 import { applyBracketScore, bracketConfigSchema, bracketStateSchema, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
 import { eventIdSchema, valorantEventId, type EventId } from "@/lib/community-contract";
 import type { z } from "zod";
+import { publicTournamentBroadcast } from "@/lib/tournament-storage";
+import type { TournamentBroadcast } from "@/lib/tournament-veto";
 
 export const bracketTables = [
   `CREATE TABLE IF NOT EXISTS event_brackets (id CHAR(24) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, event_id VARCHAR(64) NOT NULL,
@@ -34,11 +36,14 @@ function project(row: RowDataPacket) {
   return { id: String(row.id), eventId: eventIdSchema.parse(row.event_id), revision: String(row.revision), state,
     enabled: Number(row.published) === 1, unlisted: true as const, updatedAt: new Date(row.updated_at).toISOString(), ...resolveBracket(state) };
 }
-export type PublicBracket = ReturnType<typeof project>;
+export type PublicBracket = ReturnType<typeof project> & { broadcast?: TournamentBroadcast };
 export async function publicBracket(id: string): Promise<PublicBracket | null> {
   try {
     const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE id = ? AND published = 1 LIMIT 1", [id]);
-    return rows[0] ? project(rows[0]) : null;
+    if (!rows[0]) return null;
+    const bracket = project(rows[0]);
+    if (!bracket.state.tournamentAdmin) return bracket;
+    return { ...bracket, broadcast: await publicTournamentBroadcast(id, bracket.matches) };
   } catch (error) { if ((error as { code?: string }).code === "ER_NO_SUCH_TABLE") return null; throw error; }
 }
 export async function publicValorantBracketId(): Promise<string | null> {
@@ -52,7 +57,7 @@ export async function publicValorantBracketId(): Promise<string | null> {
 export async function listBrackets(guildId: string) {
   await ensureTables();
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE guild_id = ? ORDER BY created_at DESC LIMIT 100", [guildId]);
-  return { brackets: rows.map((row) => {
+  return { brackets: rows.filter((row) => !decode(row.state).tournamentAdmin).map((row) => {
     const value = project(row);
     const withdrawn = new Set(value.state.withdrawnSeeds);
     const entrants = value.state.acceptingTeams === undefined ? value.state.entrants
@@ -64,13 +69,15 @@ export async function bracketDetail(guildId: string, id: string) {
   await ensureTables();
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE guild_id = ? AND id = ? LIMIT 1", [guildId, id]);
   if (!rows[0]) fail("Bracket not found.", 404);
+  if (decode(rows[0].state).tournamentAdmin) fail("Bracket not found.", 404);
   const [history] = await getDbPool().execute<RowDataPacket[]>("SELECT actor_id, actor_name, operation, created_at FROM event_bracket_audit WHERE bracket_id = ? ORDER BY id DESC LIMIT 12", [id]);
   return { bracket: project(rows[0]), history: history.map((row) => ({ actorId: String(row.actor_id), actorName: String(row.actor_name), operation: String(row.operation), at: new Date(row.created_at).toISOString() })) };
 }
 type Actor = { guildId: string; actorId: string; actorName: string };
-async function audit(c: PoolConnection, id: string, actor: Actor, operation: string, before: unknown, after: unknown) {
+export async function auditBracket(c: PoolConnection, id: string, actor: Actor, operation: string, before: unknown, after: unknown) {
   await c.execute("INSERT INTO event_bracket_audit (bracket_id, actor_id, actor_name, operation, old_state, new_state) VALUES (?, ?, ?, ?, ?, ?)", [id, actor.actorId, actor.actorName, operation, before ? JSON.stringify(before) : null, JSON.stringify(after)]);
 }
+const audit = auditBracket;
 export function auditTournamentTeam(c: PoolConnection, id: string, actor: Actor,
   operation: "team_checkin" | "checkin_reminder", reference: string, before: unknown, after: unknown) {
   return audit(c, id, actor, operation, before, { reference, record: after });
@@ -113,6 +120,7 @@ export async function recordTournamentPlacement(c: PoolConnection, id: string, a
   placement: { teamReference: string; seedName: string | null } & ({ soloReference: string } | { soloReferences: string[] })) {
   const { seedName, ...detail } = placement;
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (state.tournamentAdmin) fail("Use Tournament Admin to add teams after tournament setup.");
   if (published || Object.keys(state.scores).length) fail("Solo placements are locked once the bracket is shared or scores are recorded.");
   if (seedName) await seedTournamentTeam(c, id, state, seedName, actor);
   await audit(c, id, actor, "soloReferences" in placement ? "team_created_from_solos" : "solo_player_assigned", null, detail);
@@ -121,6 +129,7 @@ export async function recordTournamentPlacement(c: PoolConnection, id: string, a
 export async function recordLateSignupReview(c: PoolConnection, id: string, actor: Actor,
   request: { reference: string; approved: boolean; seedName: string | null }) {
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (state.tournamentAdmin && request.approved) fail("Late entries must be approved before Tournament Admin takes over the bracket.");
   if (request.approved && (published || Object.keys(state.scores).length)) {
     fail("Late requests can only be approved before the bracket is shared or scores are recorded.");
   }
@@ -131,6 +140,7 @@ export async function recordLateSignupReview(c: PoolConnection, id: string, acto
 export async function recordTournamentWithdrawal(c: PoolConnection, id: string, actor: Actor,
   team: { reference: string; name: string; seeded: boolean; status: string; reason: string }) {
   const { state } = await lockTournamentBracket(c, id, actor.guildId);
+  if (state.tournamentAdmin) fail("Entrants are locked into the Tournament Admin bracket.");
   const seed = state.entrants.indexOf(team.name) + 1;
   if (team.seeded !== Boolean(seed)) fail("The roster and bracket disagree. Reload the team before removing it.");
   if (!seed) {
@@ -145,6 +155,7 @@ export async function recordTournamentWithdrawal(c: PoolConnection, id: string, 
 
 export async function changeTournamentIntake(c: PoolConnection, id: string, open: boolean, actor: Actor) {
   const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (state.tournamentAdmin && open) fail("Tournament Admin is managing the entrants for this bracket.");
   if (open && (Object.keys(state.scores).length || published)) {
     fail("Disable the viewing link and clear recorded results before reopening team signup.");
   }
@@ -181,6 +192,7 @@ export async function changeBracket(input: Change) {
     const [rows] = await c.execute<RowDataPacket[]>("SELECT id, event_id, revision, state, published, updated_at FROM event_brackets WHERE guild_id = ? AND id = ? FOR UPDATE", [input.guildId, input.id]);
     if (!rows[0]) fail("Bracket not found.", 404);
     const before = project(rows[0]);
+    if (before.state.tournamentAdmin) fail("Bracket not found.", 404);
     if (before.revision !== input.revision) fail("This bracket changed in another editor. Reload it before saving.");
     let state: BracketState = before.state, enabled = before.enabled;
     const managed = state.acceptingTeams !== undefined;

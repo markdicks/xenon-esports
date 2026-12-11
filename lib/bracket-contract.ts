@@ -16,7 +16,7 @@ export type BracketConfig = z.infer<typeof bracketConfigSchema>;
 export const matchId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export const seriesScoreSchema = z.object({ a: z.number().int().min(0).max(5).nullable(), b: z.number().int().min(0).max(5).nullable() }).strict();
 export type SeriesScore = z.infer<typeof seriesScoreSchema>;
-export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[] };
+export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[]; tournamentAdmin?: true };
 type Source = { seed: number } | { winner: string } | { loser: string };
 export type MatchDefinition = { id: string; label: string; lane: "upper" | "lower" | "final"; round: number; number: number; bestOf: number; a: Source; b: Source; reset?: true };
 export type Entrant = { id: string; seed: number; name: string };
@@ -121,6 +121,7 @@ export function resolveBracket(state: BracketState) {
 export const bracketStateSchema = baseConfig.extend({
   scores: z.record(matchId, seriesScoreSchema).default({}), acceptingTeams: z.boolean().optional(),
   listOnEventPage: z.boolean().optional(),
+  tournamentAdmin: z.literal(true).optional(),
   withdrawnSeeds: z.array(z.number().int().positive()).optional(),
 }).superRefine((state, ctx) => {
   validateEntrants(state, ctx);
