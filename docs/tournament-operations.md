@@ -25,7 +25,7 @@ Both GitHub main branches were pulled. The website was at `a22b75b` and the bot 
 
 ## OBS browser sources
 
-1. Open the tournament in **Community events → Tournament Admin** and find **OBS browser sources**. Copy **Starting Soon**, **Intermission**, and **Bracket** into separate Browser Sources. Set **Width** to **1920** and **Height** to **1080** for each source. [OBS Browser Source](https://obsproject.com/kb/browser-source)
+1. Open the tournament in **Community events → Tournament Admin → Broadcast**. Copy **Starting Soon**, **Intermission**, and **Bracket** into separate Browser Sources. Set **Width** to **1920** and **Height** to **1080** for each source. [OBS Browser Source](https://obsproject.com/kb/browser-source)
 2. The source shows **Brackets coming soon** until the bracket is published. It refreshes scores and corrections every five seconds and cycles through rounds and groups of up to four matches every 12 seconds. If the website cannot return scores, it hides match data and retries. Unpublishing switches the overlay back to waiting on its next refresh.
 3. Starting Soon and Intermission can be opened before publishing. The bracket link shows a waiting screen until viewing is enabled. Anyone with the link can view the published bracket. Keep roster and contact details in the staff dashboard.
 
@@ -46,7 +46,7 @@ No SQL migration is required. This release adds optional fields to existing even
 ## Tournament Admin rehearsal
 
 1. In a test deployment, open **Community events → Tournament Admin → Create a test tournament** as the Discord server owner. Choose the four-team sample or copy the layout of an existing bracket. The rehearsal uses dummy teams, a separate unlisted OBS link and empty scores.
-2. Choose a ready match and click **Open test captain links**. Open each team link in its own tab. Use **DM test links to me** when you want to verify Discord delivery to your own account.
+2. On **Matches**, choose a ready match and click **Open test captain links**. Open each team link in its own tab. Use **DM test links to me** when you want to verify Discord delivery to your own account.
 3. Open the rehearsal OBS source. Confirm activity in both captain tabs. Submit one map ban each, two ranked map choices each, and a vote for agent bans. Try both a split vote and two yes votes. A split vote continues to lobby setup. Two yes votes open two agent bans per captain. The stream shows choices after both teams lock each step.
 4. Save a dummy lobby code beginning with `TEST`. Check that the captains see it after the veto and that the OBS view only shows the match details. Click **Begin match**, then record a map score. OBS returns to the bracket and shows the previous result. Use **Tournament activity** to verify who made each change.
 5. Assign a Discord role under **Access to this tournament**. Verify that a member with that role can open the test tournament and that a member without that role cannot find it in Tournament Admin. An assigned Community Manager can edit access. The owner can always manage each tournament.

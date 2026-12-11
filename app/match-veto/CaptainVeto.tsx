@@ -11,6 +11,31 @@ function MapSelect({ label, name, options }: { label: string; name: string; opti
   return <label className="veto-field">{label}<select name={name} defaultValue="" required><option value="" disabled>Choose an option</option>{options.map((option) => <option key={option}>{option}</option>)}</select></label>;
 }
 
+function LobbyCode({ code }: { code: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [feedback, setFeedback] = useState("");
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setFeedback("Lobby code copied.");
+    } catch {
+      input.current?.focus();
+      input.current?.select();
+      setFeedback("Copy the selected lobby code.");
+    }
+  }
+
+  return <div className="veto-lobby">
+    <p>Use this code to join the lobby in VALORANT.</p>
+    <div className="veto-lobby-controls">
+      <label className="veto-field">Lobby code<input ref={input} value={code} readOnly spellCheck={false} /></label>
+      <button type="button" onClick={() => void copy()}>Copy lobby code</button>
+    </div>
+    <span role="status">{feedback}</span>
+  </div>;
+}
+
 async function call(token: string, step: Step, signal?: AbortSignal) {
   if (!token) throw new Error("Open the private match link sent to your captain in Discord.");
   const response = await fetch("/api/match-veto", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -82,9 +107,8 @@ export function CaptainVeto() {
   return <section className="veto-room">
     <p className="veto-brand">Xenon Esports · {rehearsal ? "Test tournament" : "VALORANT match room"}</p>
     <h1>{match.label}</h1><p className="veto-body">Best of {match.bestOf} · You’re representing <strong>{own.name}</strong></p>
-    <div className="veto-teams">{sides.map((team, index) => <article key={index}><strong>{team.name}</strong><span>{team.ready ? "Active" : "Waiting for captain"}</span></article>)}</div>
     <section className="veto-stage" aria-labelledby="veto-stage-title">
-      <h2 id="veto-stage-title">{finished ? "Result recorded" : phaseTitle[phase]}</h2>
+      <h2 id="veto-stage-title">{finished ? "Result recorded" : vetoDone && lobbyCode ? "Join the lobby" : phaseTitle[phase]}</h2>
       {error ? <p className="veto-error" role="alert">{error}</p> : null}
       {finished ? <p>Thanks for playing. The result is on the tournament bracket.</p> : null}
       {!finished && !answered && phase === "ready" ? <button disabled={busy} onClick={() => void change({ action: "ready" })}>Confirm active</button> : null}
@@ -97,8 +121,9 @@ export function CaptainVeto() {
           <button type="submit">{busy ? "Saving…" : phase === "ban" ? "Lock map ban" : phase === "rank" ? "Lock preferences and vote" : "Lock agent bans"}</button>
         </fieldset>
       </form> : null}
-      {vetoDone && !finished ? <div className="veto-lobby">{lobbyCode ? <><p>Thank you. You may enter the game and select agents in the client.</p><strong>Lobby code</strong><code>{lobbyCode}</code></> : <p>Thank you. Your team is ready to enter the game. A lobby code will appear here shortly.</p>}</div> : null}
+      {vetoDone && !finished ? lobbyCode ? <LobbyCode key={lobbyCode} code={lobbyCode} /> : <p role="status">Waiting for the organiser to save the lobby code. It will appear here automatically.</p> : null}
     </section>
+    <div className="veto-teams">{sides.map((team, index) => <article key={index}><strong>{team.name}</strong><span>{team.ready ? "Active" : "Waiting for captain"}</span></article>)}</div>
     {sides.some((team) => team.ban) ? <section className="veto-summary"><h2>Veto review</h2>
       <div className="veto-teams">{sides.map((team) => <article key={team.name}><strong>{team.name}</strong>
         <span>Map banned · {team.ban}</span>{team.picks ? <span>Preferences · {team.picks.join(" → ")}</span> : null}

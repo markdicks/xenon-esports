@@ -9,4 +9,10 @@
 .veto-teams article span{color:#decce4;font-size:.88rem}.veto-stage fieldset{display:grid;gap:.9rem}.veto-field{display:grid;gap:.4rem;font-weight:650}
 .veto-field select{color:#fff;background:#110f1b;border:1px solid #806584;border-radius:.45rem;padding:.8rem;min-height:44px;width:100%}
 .veto-room button{justify-self:start;background:#f196c6;color:#211022;font-weight:850;padding:.7rem 1rem;border-radius:.45rem;min-height:44px;cursor:pointer}
-.veto-room button:disabled{opacity:.55;cursor:wait}.veto-error{color:#fec1bf}.veto-lobby{display:grid;gap:.6rem}.veto-lobby code{font-size:1.6rem;color:#fff;background:#302041;padding:.6rem .8rem;justify-self:start;border-radius:.4rem}
+.veto-room button:disabled{opacity:.55;cursor:wait}
+.veto-error{color:#fec1bf}
+.veto-lobby{display:grid;gap:.6rem}
+.veto-lobby-controls{display:flex;align-items:end;flex-wrap:wrap;gap:.75rem}
+.veto-lobby-controls label{flex:1 1 12rem;min-width:0}
+.veto-lobby-controls input{width:100%;min-height:44px;padding:.55rem .75rem;border:1px solid #806584;border-radius:.45rem;background:#110f1b;color:#fff;font:1.15rem ui-monospace,monospace}
+.veto-lobby [role="status"]:empty{display:none}
