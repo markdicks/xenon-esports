@@ -4,10 +4,12 @@ import type { RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
 import type { ResolvedMatch } from "@/lib/bracket-contract";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
+import type { TournamentScheduleConfig } from "@/lib/tournament-schedule";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
   matches: Record<string, VetoMatch>; focus?: string; previous?: string;
+  schedule?: TournamentScheduleConfig;
 };
 
 let initialization: Promise<void> | undefined;

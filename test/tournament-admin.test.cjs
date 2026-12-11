@@ -34,7 +34,9 @@ function environment() {
   } };
   const connection = { ...db, beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release() {} };
   db.getConnection = async () => connection;
-  const overrides = { "@/lib/db": { getDbPool: () => db }, "@/lib/brackets": { ensureBracketTables: async () => {},
+  const overrides = { "@/lib/db": { getDbPool: () => db }, "@/lib/community-events": { publicCommunityEvent: async () => ({ settings: {
+    startsAt: "2026-12-11T16:15:00.000Z", tournament: { lastDayStartsAt: "2026-12-12T14:30:00.000Z" },
+  } }) }, "@/lib/brackets": { ensureBracketTables: async () => {},
     async auditBracket(_c, bracket_id, actor, operation, _before, new_state) { audit.push({ id: audit.length + 1, bracket_id, actor_id: actor.actorId, actor_name: actor.actorName, operation, new_state, created_at: new Date() }); } } };
   return { service: load("lib/tournaments.ts", overrides), storage: load("lib/tournament-storage.ts", overrides), brackets, settings, audit, liveId };
 }
@@ -119,4 +121,35 @@ test("ranked preferences respect bans, higher seed breaks ties, and a single no 
   assert.deepEqual(maps.slice(0, 3), ["Haven", "Abyss", "Bind"]);
   assert.equal(veto.vetoSummary(match).agentBanEnabled, false);
   assert.equal(veto.vetoAction.safeParse({ action: "agents", agents: ["Hush", "Hush"] }).success, false);
+});
+
+test("tournament staff save a scoped schedule, assign admins and record a walkover privately", async () => {
+  const { service, storage, settings } = environment();
+  const { id } = await service.createRehearsal(owner, randomUUID(), "Schedule rehearsal");
+  await service.editTournament(owner, id, { action: "roles", roleIds: operator.roleIds });
+  let detail = await service.tournamentDetail(operator, id);
+  assert.equal(detail.schedule.config.fridayStart, "2026-12-11T16:15:00.000Z");
+  assert.equal(detail.schedule.saturday[0].start, "2026-12-12T14:30:00.000Z");
+  await service.editTournament(operator, id, { action: "entrants", revision: detail.revision,
+    entrants: [...detail.state.entrants, "Test Team 5", "Test Team 6", "Test Team 7", "Test Team 8"] });
+  detail = await service.tournamentDetail(operator, id);
+  const schedule = { ...detail.schedule.config, adminA: { id: owner.actorId, name: "Test Match Admin A" },
+    adminB: { id: operator.actorId, name: "Test Match Admin B" }, bo1Minutes: 40 };
+  await assert.rejects(service.editTournament(keepOut, id, { action: "schedule", revision: detail.revision, schedule }), { status: 404 });
+  await service.editTournament(operator, id, { action: "schedule", revision: detail.revision, schedule });
+  detail = await service.tournamentDetail(operator, id);
+  assert.equal(settings.get(id).schedule.bo1Minutes, 40);
+  assert.equal(detail.schedule.friday[0].admin.name, "Test Match Admin A");
+  const matchId = detail.schedule.friday[0].matchId;
+  const concurrent = detail.schedule.friday[1].matchId;
+  const concurrentResult = { action: "score", matchId: concurrent, revision: detail.matchRevisions[concurrent], score: { a: 1, b: 0 }, confirmReset: false };
+  await service.editTournament(operator, id, { action: "walkover", matchId, revision: detail.matchRevisions[matchId], winner: "a", reason: "Rehearsal no-show", confirmReset: false });
+  detail = await service.tournamentDetail(operator, id);
+  assert.equal(detail.schedule.friday.length, 3);
+  assert.ok(detail.schedule.skipped.some((row) => row.matchId === matchId && row.status === "walkover"));
+  assert.equal(detail.history[0].reason, "Rehearsal no-show");
+  assert.doesNotMatch(JSON.stringify(await storage.publicTournamentBroadcast(id, detail.matches)), /Test Match Admin|Rehearsal no-show|friday/);
+  await service.editTournament(owner, id, concurrentResult);
+  await assert.rejects(service.editTournament(operator, id, concurrentResult), /This match changed/);
+  assert.equal((await service.tournamentDetail(owner, id)).schedule.friday.find((row) => row.matchId === concurrent).status, "completed");
 });

@@ -15,7 +15,7 @@ function MatchCard({ match }: { match: ResolvedMatch }) {
           <span>{team?.name || source}</span><strong>{match.autoAdvance ? "–" : match.score[side] ?? "–"}</strong>
         </div>)}
     </div>
-    <footer>{match.autoAdvance ? match.withdrawal ? match.winner ? "Walkover" : "No eligible entrant" : "Bye · advances" : match.complete ? "Final result" : match.ready ?
+    <footer>{match.autoAdvance ? match.walkover || match.withdrawal ? match.winner ? "Walkover" : "No eligible entrant" : "Bye · advances" : match.complete ? "Final result" : match.ready ?
       match.score.a !== null || match.score.b !== null ? "In progress" : "Ready" : "Awaiting entrants"}</footer>
   </article>;
 }

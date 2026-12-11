@@ -1,12 +1,14 @@
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { applyBracketScore, bracketStateSchema, resolveBracket, type BracketState, type ResolvedMatch, type SeriesScore } from "@/lib/bracket-contract";
+import { applyBracketScore, applyBracketWalkover, bracketStateSchema, resolveBracket, type BracketState, type ResolvedMatch, type SeriesScore } from "@/lib/bracket-contract";
 import { auditBracket, ensureBracketTables } from "@/lib/brackets";
 import { communityError as fail } from "@/lib/community-security";
 import { valorantEventId } from "@/lib/community-contract";
+import { publicCommunityEvent } from "@/lib/community-events";
 import { ensureTournamentStorage, sameVetoTeams, tournamentSettings, type TournamentSettings } from "@/lib/tournament-storage";
 import { applyVetoAction, availableVetoMaps, competitiveMaps, vetoMaps, vetoPhase, vetoSummary, type CaptainPanel, type VetoAction, type VetoMatch } from "@/lib/tournament-veto";
+import { buildTournamentSchedule, defaultTournamentSchedule, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
 
 export type TournamentActor = { guildId: string; actorId: string; actorName: string; owner: boolean; communityManager: boolean; roleIds: string[] };
 type BracketRow = RowDataPacket & { id: string; guild_id: string; event_id: string; revision: string; state: unknown; published: number };
@@ -16,12 +18,26 @@ type Edit = { action: "roles"; roleIds: string[] } | { action: "captain"; team: 
   | { action: "delivery"; matchId: string; generation: string; side: 0 | 1 }
   | { action: "lobby"; matchId: string; code: string } | { action: "score"; matchId: string; revision: string; score: SeriesScore; confirmReset: boolean }
   | { action: "map-result"; matchId: string; revision: string; game: number; score: { a: number; b: number } }
+  | { action: "walkover"; matchId: string; revision: string; winner: "a" | "b" | null; reason: string; confirmReset: boolean }
+  | { action: "schedule"; revision: string; schedule: TournamentScheduleConfig }
   | { action: "overview" };
 
 const decodeBracket = (raw: unknown) => bracketStateSchema.parse(typeof raw === "string" ? JSON.parse(raw) : raw);
 const visible = (actor: TournamentActor, settings: TournamentSettings) => actor.owner || actor.roleIds.some((role) => settings.roles.includes(role));
 const mayManageRoles = (actor: TournamentActor, settings: TournamentSettings) => actor.owner || (actor.communityManager && visible(actor, settings));
 const blankSettings = (rehearsal: boolean): TournamentSettings => ({ rehearsal, roles: [], captains: {}, matches: {} });
+
+function matchRevision(match: ResolvedMatch, settings: TournamentSettings) {
+  const session = settings.matches[match.id];
+  return createHash("sha256").update(JSON.stringify([match.id, match.bestOf, match.ready, match.needed, match.teamA, match.teamB,
+    match.score, match.walkover, match.withdrawal, session?.generation, session?.started, session?.canceled, session?.mapScores])).digest("base64url");
+}
+
+function assertResultRevision(row: BracketRow, match: ResolvedMatch | undefined, settings: TournamentSettings, revision: string) {
+  if (revision !== row.revision && (!match || revision !== matchRevision(match, settings))) {
+    fail("This match changed. Reload before saving its result.");
+  }
+}
 
 async function transaction<T>(operation: (c: PoolConnection) => Promise<T>) {
   await ensureBracketTables();
@@ -70,12 +86,20 @@ export async function tournamentDetail(actor: TournamentActor, id: string) {
   const settings = await settingsFor(db, row.id);
   if (!visible(actor, settings)) fail("Tournament unavailable.", 404);
   const state = decodeBracket(row.state);
-  const activity = await readHistory(row.id, null);
-  return { id: row.id, revision: row.revision, state, ...resolveBracket(state), published: Boolean(row.published), rehearsal: settings.rehearsal,
+  const [activity, scheduleConfig] = await Promise.all([readHistory(row.id, null), settings.schedule ?? defaultSchedule()]);
+  const bracket = resolveBracket(state);
+  return { id: row.id, revision: row.revision, state, ...bracket, published: Boolean(row.published), rehearsal: settings.rehearsal,
+    schedule: buildTournamentSchedule(state, scheduleConfig, bracket.matches),
+    matchRevisions: Object.fromEntries(bracket.matches.map((match) => [match.id, matchRevision(match, settings)])),
     roleIds: settings.roles, canManageRoles: mayManageRoles(actor, settings), captains: settings.captains, focus: settings.focus,
     sessions: Object.values(settings.matches).map((session) => ({ ...vetoSummary(session), delivered: session.sides.map((side) => Boolean(side.delivered)),
       mapScores: session.mapScores ?? [], lobbySaved: Boolean(session.lobbyCode) })),
     ...activity };
+}
+
+async function defaultSchedule() {
+  const event = await publicCommunityEvent(valorantEventId, false);
+  return defaultTournamentSchedule(event.settings);
 }
 
 async function readHistory(id: string, before: number | null) {
@@ -84,7 +108,9 @@ async function readHistory(id: string, before: number | null) {
   return { history: rows.slice(0, 25).map((event) => {
     const detail = typeof event.new_state === "string" ? JSON.parse(event.new_state) : event.new_state;
     return { actor: String(event.actor_name), actorId: String(event.actor_id), action: String(event.operation), match: typeof detail?.matchId === "string" ? detail.matchId : null,
-      team: typeof detail?.team === "string" ? detail.team : null, at: new Date(event.created_at).toISOString() };
+      team: typeof detail?.team === "string" ? detail.team : null,
+      ...((event.operation === "tournament_walkover" && typeof detail?.reason === "string") ? { reason: detail.reason } : {}),
+      at: new Date(event.created_at).toISOString() };
   }), historyNext: rows.length > 25 ? Number(rows[24].id) : null };
 }
 
@@ -155,6 +181,17 @@ function playedMatch(state: BracketState, id: string) {
   return match as ResolvedMatch & { teamA: NonNullable<ResolvedMatch["teamA"]>; teamB: NonNullable<ResolvedMatch["teamB"]> };
 }
 
+function reconcileSessions(settings: TournamentSettings, state: BracketState) {
+  const matches = resolveBracket(state).matches;
+  for (const session of Object.values(settings.matches)) {
+    if (!matches.some((match) => match.id === session.id && sameVetoTeams(session, match))) {
+      session.canceled = true;
+      delete session.lobbyCode;
+      if (settings.focus === session.id) delete settings.focus;
+    }
+  }
+}
+
 function signLink(id: string, session: VetoMatch, side: 0 | 1) {
   const secret = process.env.WEBSITE_BOT_TOKEN;
   if (!secret) fail("Captain links are temporarily unavailable.", 503);
@@ -193,6 +230,10 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
       row.published = edit.enabled ? 1 : 0;
       if (!edit.enabled) state.listOnEventPage = false;
       detail = { enabled: edit.enabled };
+    } else if (edit.action === "schedule") {
+      if (row.revision !== edit.revision) fail("The tournament changed. Reload before saving its schedule.");
+      settings.schedule = edit.schedule;
+      detail = { ...edit.schedule };
     } else if (edit.action === "captain") {
       if (!state.entrants.includes(edit.team) || !edit.team) fail("Choose an entrant in this tournament.", 400);
       if (Object.values(settings.matches).some((session) => !session.canceled && session.sides.some((side) => side.name === edit.team)
@@ -201,7 +242,7 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
       detail = { team: edit.team, captain: edit.captainId };
     } else if (edit.action === "entrants") {
       if (row.revision !== edit.revision) fail("The bracket changed. Reload before saving seeds.");
-      if (Object.keys(state.scores).length || Object.values(settings.matches).some((session) => !session.canceled)) fail("Seed changes are available before vetoes or scores are recorded.");
+      if (Object.keys(state.scores).length || Object.keys(state.walkovers ?? {}).length || Object.values(settings.matches).some((session) => !session.canceled)) fail("Seed changes are available before vetoes or results are recorded.");
       const entrants = edit.entrants.filter(Boolean);
       if (state.entrants.some((name) => name && !entrants.includes(name))) fail("Keep every existing entrant when changing seed order.", 400);
       if (state.withdrawnSeeds?.length) state.withdrawnSeeds = state.withdrawnSeeds.map((seed) => entrants.indexOf(state.entrants[seed - 1]) + 1);
@@ -211,11 +252,19 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
       detail = { entrants };
     } else if (edit.action === "overview") {
       delete settings.focus;
+    } else if (edit.action === "walkover") {
+      assertResultRevision(row, resolveBracket(state).matches.find((match) => match.id === edit.matchId), settings, edit.revision);
+      const result = applyBracketWalkover(state, edit.matchId, edit.winner);
+      if (result.cleared.length && !edit.confirmReset) fail("This walkover changes later results. Confirm the reset before saving.");
+      state = result.state;
+      reconcileSessions(settings, state);
+      const updated = resolveBracket(state).matches.find((match) => match.id === edit.matchId);
+      detail = { matchId: edit.matchId, team: edit.winner ? updated?.winner?.name : null, reason: edit.reason, cleared: result.cleared };
     } else {
       const match = playedMatch(state, edit.matchId);
       detail = { matchId: match.id };
       if (edit.action === "score" || edit.action === "map-result") {
-        if (row.revision !== edit.revision) fail("The bracket changed. Reload before saving scores.");
+        assertResultRevision(row, match, settings, edit.revision);
         const session = settings.matches[match.id];
         let score: SeriesScore = edit.score;
         if (edit.action === "map-result") {
@@ -234,14 +283,7 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
         const result = applyBracketScore(state, match.id, score);
         if (result.cleared.length && (edit.action === "map-result" || !edit.confirmReset)) fail("This correction changes later results. Confirm the reset before saving a series score.");
         state = result.state;
-        const next = resolveBracket(state).matches;
-        for (const session of Object.values(settings.matches)) {
-          if (!next.some((item) => item.id === session.id && sameVetoTeams(session, item))) {
-            session.canceled = true;
-            delete session.lobbyCode;
-            if (settings.focus === session.id) delete settings.focus;
-          }
-        }
+        reconcileSessions(settings, state);
         settings.previous = match.id;
         if (settings.focus === match.id) delete settings.focus;
         detail = { ...detail, score, cleared: result.cleared };

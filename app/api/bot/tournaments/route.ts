@@ -2,6 +2,7 @@ import { z } from "zod";
 import { bracketId, matchId, seriesScoreSchema } from "@/lib/bracket-contract";
 import { authorizeBot, meetingJson, readMeetingJson } from "@/lib/meeting-api";
 import { adoptTournament, createRehearsal, editTournament, listTournaments, tournamentDetail, tournamentHistory } from "@/lib/tournaments";
+import { tournamentScheduleSchema } from "@/lib/tournament-schedule";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ const actor = { guildId: discordId, actorId: discordId, actorName: z.string().tr
   owner: z.boolean(), communityManager: z.boolean(), roleIds: ids };
 const tournament = { ...actor, id: bracketId };
 const match = { ...tournament, matchId };
+const resultRevision = z.union([z.string().uuid(), z.string().regex(/^[A-Za-z0-9_-]{43}$/)]);
 const name = (length: number) => z.string().trim().min(1).max(length).regex(/^[^\x00-\x1f\x7f]+$/);
 const schema = z.discriminatedUnion("action", [
   z.object({ ...actor, action: z.literal("list") }).strict(),
@@ -26,9 +28,12 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...match, action: z.enum(["prepare", "begin", "focus", "cancel"]) }).strict(),
   z.object({ ...match, action: z.literal("delivery"), generation: z.string().uuid(), side: z.union([z.literal(0), z.literal(1)]) }).strict(),
   z.object({ ...match, action: z.literal("lobby"), code: z.string().trim().max(48).regex(/^[A-Za-z0-9-]*$/) }).strict(),
-  z.object({ ...match, action: z.literal("score"), revision: z.string().uuid(), score: seriesScoreSchema, confirmReset: z.boolean() }).strict(),
-  z.object({ ...match, action: z.literal("map-result"), revision: z.string().uuid(), game: z.number().int().min(1).max(5),
+  z.object({ ...match, action: z.literal("score"), revision: resultRevision, score: seriesScoreSchema, confirmReset: z.boolean() }).strict(),
+  z.object({ ...match, action: z.literal("map-result"), revision: resultRevision, game: z.number().int().min(1).max(5),
     score: z.object({ a: z.number().int().min(0).max(99), b: z.number().int().min(0).max(99) }).strict() }).strict(),
+  z.object({ ...match, action: z.literal("walkover"), revision: resultRevision, winner: z.enum(["a", "b"]).nullable(),
+    reason: name(250), confirmReset: z.boolean() }).strict(),
+  z.object({ ...tournament, action: z.literal("schedule"), revision: z.string().uuid(), schedule: tournamentScheduleSchema }).strict(),
 ]);
 
 export async function POST(request: Request) {
@@ -36,7 +41,10 @@ export async function POST(request: Request) {
   let body;
   try { body = schema.safeParse(await readMeetingJson(request, 48000)); }
   catch { return meetingJson({ error: "Invalid tournament request." }, 400); }
-  if (!body.success) return meetingJson({ error: "Check the tournament details and try again." }, 400);
+  if (!body.success) {
+    const issue = body.error.issues[0];
+    return meetingJson({ error: issue?.path[0] === "schedule" ? issue.message : "Check the tournament details and try again." }, 400);
+  }
   const input = body.data;
   try {
     if (input.action === "list") return meetingJson(await listTournaments(input));

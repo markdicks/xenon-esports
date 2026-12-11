@@ -1,0 +1,97 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const load = require("./load-typescript.cjs");
+
+const { buildTournamentSchedule, defaultTournamentSchedule, tournamentScheduleSchema } = load("lib/tournament-schedule.ts");
+const { applyBracketScore, applyBracketWalkover, resolveBracket, withdrawBracketSeed } = load("lib/bracket-contract.ts");
+const base = defaultTournamentSchedule();
+const adminA = { id: "111111111111111111", name: "Friday admin A" };
+const adminB = { id: "222222222222222222", name: "Friday admin B" };
+const fixture = (number, format = "single") => ({ name: "Rehearsal", format,
+  entrants: Array.from({ length: number }, (_, i) => `Team ${i + 1}`), roundBestOf: 1, finalBestOf: 3, scores: {} });
+
+test("Friday schedules two independent matches at once without overlapping a feeder and its next round", () => {
+  const state = fixture(16);
+  const result = buildTournamentSchedule(state, { ...base, adminA, adminB, saturdayAdmin: adminA });
+  assert.equal(result.friday.length, 12);
+  assert.equal(result.fridayAdminsNeeded, 2);
+  assert.equal(result.assignmentsNeeded, 0);
+  assert.equal(result.overflow.length, 0);
+  assert.equal(result.friday[0].start, base.fridayStart);
+  assert.equal(result.friday[1].start, base.fridayStart);
+  assert.equal(result.friday[0].admin.id, adminA.id);
+  assert.equal(result.friday[1].admin.id, adminB.id);
+  const planned = new Map(result.friday.map((row) => [row.matchId, row]));
+  for (const match of resolveBracket(state).matches) {
+    const row = planned.get(match.id);
+    if (!row) continue;
+    for (const source of [match.a, match.b]) {
+      if ("winner" in source) assert.ok(Date.parse(planned.get(source.winner).end) <= Date.parse(row.start));
+    }
+    assert.ok(result.friday.filter((other) => other.start <= row.start && row.start < other.end).length <= 2);
+  }
+  assert.deepEqual(result.saturday.map((row) => row.label), ["Semifinal 1", "Semifinal 2", "Final"]);
+  assert.equal(result.saturday[0].start, base.saturdayStart);
+  assert.equal(result.saturday[1].start, result.saturday[0].end);
+  assert.equal(result.saturday[2].start, result.saturday[1].end);
+  assert.ok(result.saturday.every((row) => !row.overlap));
+});
+
+test("byes and walkovers release Friday slots without removing entrants and a correction restores the slot", () => {
+  const state = fixture(6);
+  const before = buildTournamentSchedule(state, base);
+  assert.equal(before.friday.length, 2);
+  assert.equal(before.skipped.filter((row) => row.day === "friday" && row.status === "bye").length, 2);
+  const id = before.friday[0].matchId;
+  const { state: next } = applyBracketWalkover(state, id, "a");
+  const after = buildTournamentSchedule(next, base);
+  assert.deepEqual(next.entrants, state.entrants);
+  assert.equal(next.scores[id], undefined);
+  assert.equal(after.friday.length, 1);
+  assert.equal(after.fridayAdminsNeeded, 1);
+  assert.equal(after.friday[0].lane, 1);
+  assert.ok(after.skipped.some((item) => item.matchId === id && item.status === "walkover" && item.winner));
+  assert.deepEqual(after.saturday.map((row) => row.label), ["Semifinal 1", "Semifinal 2", "Final"]);
+  const corrected = applyBracketWalkover(next, id, null);
+  assert.equal(buildTournamentSchedule(corrected.state, base).friday.length, 2);
+  assert.ok(buildTournamentSchedule(withdrawBracketSeed(state, 4).state, base).skipped.some((row) => row.status === "walkover"));
+});
+
+test("walkover corrections invalidate downstream outcomes whose teams changed and scored matches keep their played slot", () => {
+  const state = fixture(8);
+  const one = applyBracketScore(state, "u1m1", { a: 1, b: 0 }).state;
+  const two = applyBracketWalkover(one, "u1m2", "a").state;
+  const three = applyBracketWalkover(two, "u2m1", "a").state;
+  const fixed = applyBracketScore(three, "u1m1", { a: 0, b: 1 });
+  assert.deepEqual(fixed.cleared, ["u2m1"]);
+  assert.equal(fixed.state.walkovers.u1m2, "a");
+  assert.ok(buildTournamentSchedule(fixed.state, base).friday.some((row) => row.matchId === "u1m1" && row.status === "completed"));
+});
+
+test("the Friday cutoff leaves overflow visible without adding rounds to Saturday", () => {
+  const state = fixture(16);
+  const config = { ...base, fridayEnd: "2026-12-11T17:00:00.000Z", finalEarliest: "2026-12-12T16:00:00.000Z" };
+  const result = buildTournamentSchedule(state, config);
+  assert.equal(result.friday.length, 2);
+  assert.equal(result.overflow.length, 10);
+  assert.equal(result.saturday.length, 3);
+  assert.equal(result.saturday[2].start, config.finalEarliest);
+  assert.ok(result.fridayEstimatedEnd > config.fridayEnd);
+  assert.equal(tournamentScheduleSchema.safeParse({ ...base, adminA, adminB: adminA }).success, false);
+  assert.equal(tournamentScheduleSchema.safeParse({ ...base, fridayEnd: "2026-12-11T22:01:00.000Z" }).success, false);
+  assert.equal(tournamentScheduleSchema.safeParse({ ...base, saturdayStart: "2026-12-13T14:00:00.000Z" }).success, false);
+  const lateSaturday = buildTournamentSchedule(state, { ...base, saturdayStart: "2026-12-12T19:00:00.000Z" });
+  assert.deepEqual(lateSaturday.saturdayOverflow.map((row) => row.label), ["Final"]);
+});
+
+test("double elimination reserves a Saturday reset only while the lower side can still force it", () => {
+  const state = fixture(4, "double");
+  const before = buildTournamentSchedule(state, base);
+  assert.deepEqual(before.saturday.map((row) => row.label), ["Upper final", "Lower final", "Grand final", "Grand-final reset"]);
+  assert.equal(before.saturday.at(-1).status, "conditional");
+  const finished = ["u1m1", "u1m2", "l1m1", "u2m1", "l2m1", "gf"].reduce((bracket, id) => {
+    const bestOf = resolveBracket(bracket).matches.find((item) => item.id === id).bestOf;
+    return applyBracketScore(bracket, id, { a: Math.ceil(bestOf / 2), b: 0 }).state;
+  }, state);
+  assert.equal(buildTournamentSchedule(finished, base).saturday.some((row) => row.matchId === "gr"), false);
+});
