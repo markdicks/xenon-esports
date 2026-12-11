@@ -1,46 +1,36 @@
-html:has(.obs-overlay), body:has(.obs-overlay) { background: transparent; overflow: hidden; }
-.obs-overlay {
-  --obs-padding: clamp(12px, 4vmin, 44px);
-  position: fixed;
-  inset: 0;
-  display: grid;
-  align-content: end;
-  padding: var(--obs-padding);
-  color: #f1fffc;
-  font: 700 clamp(12px, 2.05vmin, 25px)/1.2 system-ui, sans-serif;
-}
-.obs-overlay h1 { color: #fff; font-size: clamp(21px, 4vmin, 54px); overflow-wrap: anywhere; }
-.obs-waiting, .obs-board-header, .obs-match, .obs-champion {
-  background: #08151b;
-  border: 1px solid #326965;
-  border-radius: .65em;
-}
-.obs-waiting { width: fit-content; padding: .85em 1.2em; }
-.obs-waiting p, .obs-board-header p, .obs-champion { color: #8bf2da; }
-.obs-board { width: min(100%, 1520px); }
-.obs-board-header { display: flex; align-items: start; justify-content: space-between; gap: 1em; padding: .72em 1em; }
-.obs-page-count { flex: none; color: #b2ccc9; font-size: .78em; }
-.obs-matches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5em; margin-top: .5em; }
-.obs-match { min-width: 0; padding: .58em .78em; }
-.obs-match header, .obs-match footer { color: #b2ccc9; font-size: .76em; }
-.obs-match header, .obs-entrants > div { display: flex; align-items: start; justify-content: space-between; gap: .5em; }
+.obs-board { width: 100%; height: 100%; min-height: 0; display: grid; gap: .8em; grid-template-rows: auto minmax(0, 1fr) auto; }
+.obs-board-header { min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 1.2em; padding: .5em 0 .8em; border-bottom: 2px solid #c8ff424a; }
+.obs-board-header > div:first-child { min-width: 0; }
+.obs-board-header h1 { font-size: clamp(22px, 5.1vmin, 67px); font-weight: 900; line-height: 1.04; overflow-wrap: anywhere; }
+.obs-board-header p { color: var(--obs-green); font-size: .75em; font-weight: 850; letter-spacing: .09em; text-transform: uppercase; margin-bottom: .4em; }
+.obs-board-meta { display: grid; justify-items: end; gap: .4em; flex: 0 1 37%; }
+.obs-page-count { flex: none; color: var(--obs-muted); font-size: .73em; font-variant-numeric: tabular-nums; }
+.obs-matches { display: grid; min-height: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .8em; }
+.obs-matches[data-count="1"] { grid-template-columns: minmax(0, 1fr); }
+.obs-match { min-width: 0; min-height: 0; display: grid; align-content: center; gap: .4em; padding: clamp(9px, 3vmin, 39px); background: #151827ed; border: 1px solid #e8e5ff32; border-radius: .64em; }
+.obs-match header, .obs-match footer { color: var(--obs-muted); font-size: .76em; letter-spacing: .025em; }
+.obs-match header, .obs-entrants > div { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .5em; }
 .obs-match header > :last-child, .obs-entrants strong { flex: none; }
-.obs-entrants { margin: .42em 0; }
-.obs-entrants > div { padding: .22em .3em; overflow-wrap: anywhere; }
-.obs-entrants strong { font-variant-numeric: tabular-nums; text-align: right; min-width: 1.3em; }
-.obs-winner { background: #1a443e; color: #b7ffef; border-radius: .25em; }
-.obs-champion { width: fit-content; padding: .45em .75em; margin-top: .45em; }
+.obs-entrants { display: grid; gap: .2em; margin-block: .22em; font-size: clamp(13px, 2.7vmin, 38px); }
+.obs-entrants > div { padding: .25em .45em; border-radius: .25em; }
+.obs-entrants span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obs-entrants strong { color: var(--obs-green); font-variant-numeric: tabular-nums; text-align: right; min-width: 1.3em; }
+.obs-winner { background: #c8ff4219; color: #faffec; }
+.obs-champion { width: fit-content; padding: .45em .75em; background: #263022; border: 1px solid #c8ff425c; border-radius: .5em; color: var(--obs-green); }
 .obs-champion strong { color: #fff; margin-left: .35em; }
-.obs-veto{width:min(100%,1320px)}
-.obs-veto .obs-board-header,.obs-veto .obs-match,.obs-veto-maps,.obs-previous{background:#1b1327;border:1px solid #a05e8a}
-.obs-veto .obs-board-header p,.obs-veto .obs-match header,.obs-veto-maps > span,.obs-previous > span{color:#ffc4e3}
-.obs-veto .obs-match header strong{color:#fff;font-size:1.6em;overflow-wrap:anywhere}
-.obs-veto .obs-match p{margin-top:.4em;color:#ebd6eb;font-size:.88em}
-.obs-veto .obs-match p strong{color:#fff;margin-left:.4em}
-.obs-veto-maps{display:flex;flex-wrap:wrap;align-items:center;gap:.7em;margin-top:.5em;border-radius:.65em;padding:.5em .75em;font-size:.82em}
-.obs-veto-maps ol{display:flex;flex-wrap:wrap;gap:.4em;counter-reset:map}
-.obs-veto-maps li{border-radius:.3em;background:#3f2441;padding:.3em .55em;counter-increment:map;list-style:none}
-.obs-veto-maps li::before{content:counter(map) '. ';color:#f3a2ce}
-.obs-previous{max-width:45%;display:grid;gap:.2em;padding:.45em .65em;border-radius:.5em;font-size:.72em;overflow-wrap:anywhere}
+.obs-veto .obs-match, .obs-veto-maps, .obs-previous { background: #24192e; border: 1px solid #f0a6d451; }
+.obs-veto .obs-match header, .obs-veto-maps > span, .obs-previous > span { color: #ffc4e3; }
+.obs-veto .obs-match header strong { color: #fff; font-size: 1.9em; overflow-wrap: anywhere; }
+.obs-veto .obs-match p { margin-top: .4em; color: #ebd6eb; font-size: .96em; }
+.obs-veto .obs-match p strong { color: #fff; margin-left: .4em; }
+.obs-veto-maps { display: flex; flex-wrap: wrap; align-items: center; gap: .7em; border-radius: .58em; padding: .6em .85em; font-size: .85em; }
+.obs-veto-maps ol { display: flex; flex-wrap: wrap; gap: .4em; counter-reset: map; }
+.obs-veto-maps li { border-radius: .3em; background: #3f2441; padding: .3em .55em; counter-increment: map; list-style: none; }
+.obs-veto-maps li::before { content: counter(map) '. '; color: #f3a2ce; }
+.obs-previous { display: grid; gap: .2em; padding: .55em .75em; border-radius: .5em; font-size: .76em; overflow-wrap: anywhere; }
 @media (max-width: 540px) and (orientation: portrait) { .obs-matches { grid-template-columns: 1fr; } }
-@media (max-height: 380px) { .obs-overlay { --obs-padding: 8px; } .obs-overlay h1 { font-size: 18px; } .obs-match { padding: .32em .5em; } }
+@media (max-height: 420px) and (orientation: landscape) {
+  .obs-overlay--bracket { --obs-inset: 12px; }
+  .obs-match { gap: .13em; padding: .32em .5em; }
+  .obs-entrants { margin: 0; }
+}

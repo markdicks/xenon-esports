@@ -23,11 +23,11 @@ Both GitHub main branches were pulled. The website was at `a22b75b` and the bot 
 6. Check the linked Valorant format and **Best of 3** final after staff agree on the bracket. Close public signup in the bracket dashboard before publishing or scoring, even if the public timestamp cutoff already passed. Review incomplete teams and byes first. Choose **Publish bracket** when ready for shared viewer and OBS links, then **List on event page** when the public should see it there. For a BO3 final, enter both scores and a winning score of 2. Confirm and document downstream corrections before saving.
 7. A Discord server administrator or configured dashboard administrator can open a team under **Brackets → Valorant team signups → Remove team from tournament**, choose the participation status, and confirm. The signup and completed series remain in the record. An opponent advances by walkover once known, affected unfinished scores are cleared, and staff-assigned solo players return to the available pool. The staff note stays private. Removed teams cannot check in.
 
-## OBS browser source
+## OBS browser sources
 
-1. Open the linked bracket in the dashboard and click **Copy OBS URL**. In OBS, add a Browser Source, paste the URL, and start with **1920 × 1080**. Resize or scale the source in the scene as needed. The canvas outside the match panels is transparent. [OBS Browser Source](https://obsproject.com/kb/browser-source)
+1. Open the tournament in **Community events → Tournament Admin** and find **OBS browser sources**. Copy **Starting Soon**, **Intermission**, and **Bracket** into separate Browser Sources. Set **Width** to **1920** and **Height** to **1080** for each source. [OBS Browser Source](https://obsproject.com/kb/browser-source)
 2. The source shows **Brackets coming soon** until the bracket is published. It refreshes scores and corrections every five seconds and cycles through rounds and groups of up to four matches every 12 seconds. If the website cannot return scores, it hides match data and retries. Unpublishing switches the overlay back to waiting on its next refresh.
-3. Anyone with the link can view it while published. The OBS URL can be copied in advance so production can set up the scene. Keep roster and contact details in the staff dashboard.
+3. Starting Soon and Intermission can be opened before publishing. The bracket link shows a waiting screen until viewing is enabled. Anyone with the link can view the published bracket. Keep roster and contact details in the staff dashboard.
 
 ## Priorities after this phase
 

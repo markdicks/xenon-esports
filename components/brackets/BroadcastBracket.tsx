@@ -5,6 +5,7 @@ import { broadcastPages } from "@/lib/bracket-broadcast";
 import type { ResolvedMatch } from "@/lib/bracket-contract";
 import type { VetoSummary } from "@/lib/tournament-veto";
 import { usePublishedBracket } from "./usePublishedBracket";
+import { StreamSlate } from "./StreamSlate";
 
 function MatchCard({ match }: { match: ResolvedMatch }) {
   return <article className="obs-match" aria-label={match.label}>
@@ -49,16 +50,16 @@ export function BroadcastBracket({ id }: { id: string | null }) {
   const page = count ? pages[index % count] : null;
   const broadcast = bracket?.broadcast;
   const previous = broadcast?.previous;
-  return <main className="obs-overlay" aria-label="Xenon Esports tournament bracket overlay">
-    {status !== "ready" || !bracket || !page ? <section className="obs-waiting" role="status">
-      <p>Xenon Esports · Tournament bracket</p>
-      <h1>{status === "unavailable" ? "Scores temporarily unavailable" : "Brackets coming soon"}</h1>
-    </section> : broadcast?.current ? <BroadcastVeto match={broadcast.current} rehearsal={broadcast.rehearsal} /> : <section className="obs-board">
+  return <main className="obs-overlay obs-overlay--bracket" aria-label="Xenon Esports tournament bracket overlay">
+    {status !== "ready" || !bracket || !page ? <StreamSlate title="Bracket" message={status === "unavailable" ? "Scores temporarily unavailable" : "Brackets coming soon"} />
+      : broadcast?.current ? <BroadcastVeto match={broadcast.current} rehearsal={broadcast.rehearsal} /> : <section className="obs-board">
       <header className="obs-board-header"><div><p>{broadcast?.rehearsal ? "TEST TOURNAMENT" : "Xenon Esports"} · {bracket.checkInPending ? "Provisional seeds · Check-in" : page.heading}</p><h1>{bracket.state.name}</h1></div>
-        {previous ? <div className="obs-previous"><span>Previous match</span><strong>{previous.teams[0]} {previous.score.a ?? "–"} : {previous.score.b ?? "–"} {previous.teams[1]}</strong>
-          {previous.map ? <span>{previous.map.name} · {previous.map.a} : {previous.map.b}</span> : null}</div>
-          : count > 1 ? <span className="obs-page-count">Page {index % count + 1} of {count}</span> : null}</header>
-      <div className="obs-matches">{page.matches.map((match) => <MatchCard key={match.id} match={match} />)}</div>
+        <div className="obs-board-meta">
+          {previous ? <div className="obs-previous"><span>Previous match</span><strong>{previous.teams[0]} {previous.score.a ?? "–"} : {previous.score.b ?? "–"} {previous.teams[1]}</strong>
+            {previous.map ? <span>{previous.map.name} · {previous.map.a} : {previous.map.b}</span> : null}</div> : null}
+          {count > 1 ? <span className="obs-page-count">Page {index % count + 1} of {count}</span> : null}
+        </div></header>
+      <div className="obs-matches" data-count={page.matches.length}>{page.matches.map((match) => <MatchCard key={match.id} match={match} />)}</div>
       {bracket.champion ? <p className="obs-champion">Champion <strong>{bracket.champion.name}</strong></p> : null}
     </section>}
   </main>;
