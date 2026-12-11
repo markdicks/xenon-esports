@@ -81,7 +81,7 @@ test("Valorant news distinguishes 5v5 signup from 1v1 interest and retains recor
   const event = { id: valorantEventId, available: true, settings: { ...defaultEvents[valorantEventId].settings, pollOpen: true, registrationOpen: true },
     results: { total: 13, votes: { "skirmish-2v2": 3, "standard-5v5": 10 } } };
   const html = (overrides = {}) => renderToStaticMarkup(createElement(ValorantEventActions, { event: { ...event, ...overrides }, showResults: true }));
-  assert.match(html(), /href="\/events\/valorant\/signup">5v5 tournament signup/);
+  assert.match(html(), /href="\/events\/valorant\/signup">5v5 signup details/);
   assert.match(html(), /href="\/events\/valorant\/vote">Vote on the format/);
   assert.match(html(), /href="\/events\/valorant\/pre-show">Register 1v1 pre-show interest/);
   const closed = html({ settings: { ...event.settings, status: "closed" } });

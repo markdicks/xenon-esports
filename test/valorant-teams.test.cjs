@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const load = require("./load-typescript.cjs");
 const contract = load("lib/valorant-team-contract.ts");
 
@@ -40,6 +40,68 @@ test("solo and partial rosters are valid, while a substitute cannot count as a s
   const full = contract.teamSignupSchema.parse({ ...input, substitute: "BenchPlayer#XEN" });
   assert.deepEqual(contract.valorantRosterSummary(full), { entryType: "team", starterCount: 5, seeded: true, hasSubstitute: true });
   assert.deepEqual(contract.decodeValorantRoster(JSON.stringify(full.players)), { entryType: "team", players: full.players, substitute: null });
+});
+
+test("the December 11 signup window accepts only late requests and closes at 17:00 SAST", () => {
+  const settings = { status: "announced", tournament: { signupClosesAt: "2026-12-10T21:55:00.000Z" } };
+  const at = (time, open = true, event = settings) => contract.valorantSignupWindow(event, open, Date.parse(time));
+  assert.deepEqual(at("2026-12-10T21:54:59Z"), { open: true, lateRequestOpen: false });
+  assert.deepEqual(at("2026-12-10T21:55:00Z"), { open: false, lateRequestOpen: false });
+  assert.deepEqual(at("2026-12-10T22:00:00Z", false), { open: false, lateRequestOpen: true });
+  assert.deepEqual(at("2026-12-11T14:59:59Z"), { open: false, lateRequestOpen: true });
+  assert.deepEqual(at("2026-12-11T15:00:00Z", true, { ...settings, tournament: null }), { open: false, lateRequestOpen: false });
+  assert.deepEqual(at("2026-12-11T12:00:00Z", true, { ...settings, status: "closed" }), { open: false, lateRequestOpen: false });
+});
+
+test("a full late roster is stored as a request, never reserves players before review, and is seeded only once approved", async () => {
+  const settings = { status: "announced" };
+  const input = contract.teamSignupSchema.parse(entry());
+  const captain = { id: "123456789012345678", guildId: "234567890123456789", username: "captain.test", member: true };
+  const identity = { voterHash: "voter", networkHash: "network" };
+  let saved;
+  let reserved = 0;
+  const reviews = [];
+  const c = { async execute(sql, args) {
+    if (sql.includes("signup_open, bracket_id")) return [[{ signup_open: 0, bracket_id: "test-bracket" }]];
+    if (sql.includes("WHERE request_id")) return [saved && args[0] === saved.request_id ? [saved] : []];
+    if (sql.includes("team_key = ? OR captain_id")) return [saved ? [saved] : []];
+    if (sql.startsWith("INSERT INTO valorant_teams")) {
+      const [, reference_code, request_id, submitter_hash, payload_hash, team_name, team_key, roster] = args;
+      saved = { reference_code, request_id, submitter_hash, payload_hash, team_name, team_key, roster, captain_id: captain.id };
+      return [[]];
+    }
+    if (sql.includes("SELECT t.team_name, t.roster")) return [[saved]];
+    if (sql.startsWith("SELECT player_key")) return [[]];
+    if (sql.startsWith("INSERT INTO valorant_team_players")) { reserved += args.length / 2; return [[]]; }
+    if (sql.startsWith("UPDATE valorant_teams SET roster")) { saved.roster = args[0]; return [[]]; }
+    assert.fail(sql);
+  } };
+  const teams = load("lib/valorant-teams.ts", {
+    "@/lib/community-events": { communityEventTransaction: async (_id, work) => work(c, { settings }) },
+    "@/lib/community-security": { communityHash: (value) => createHash("sha256").update(value).digest("hex") },
+    "@/lib/valorant-team-storage": { ensureValorantTeamIntake: async () => {} },
+    "@/lib/valorant-team-contract": { ...contract,
+      valorantSignupWindow: (event, open) => contract.valorantSignupWindow(event, open, Date.parse("2026-12-11T14:00:00Z")) },
+    "@/lib/brackets": {
+      appendTournamentEntrant() { assert.fail("A late request cannot add a bracket entrant."); },
+      async lockTournamentBracket(_, id, guild) { assert.equal(id, "test-bracket"); assert.equal(guild, captain.guildId); },
+      async recordLateSignupReview(_, id, actor, review) { assert.equal(id, "test-bracket"); reviews.push(review); },
+    },
+  });
+  const hash = teams.teamSignupHash(input);
+  const receipt = await teams.registerValorantTeam(input, captain, null, hash, identity);
+  assert.equal(receipt.requestStatus, "pending");
+  assert.equal(receipt.seeded, false);
+  assert.equal(reserved, 0);
+  assert.deepEqual(await teams.registerValorantTeam(input, captain, null, hash, identity), receipt);
+  const actor = { guildId: captain.guildId, actorId: captain.id, actorName: "Staff" };
+  const approved = await teams.reviewValorantLateSignup(actor, receipt.reference, true);
+  assert.equal(approved.requestStatus, "approved");
+  assert.equal(approved.seeded, true);
+  assert.equal(reserved, 5);
+  assert.deepEqual(reviews, [{ reference: receipt.reference, approved: true, seedName: input.teamName }]);
+  assert.deepEqual(await teams.reviewValorantLateSignup(actor, receipt.reference, true), approved);
+  assert.equal(reserved, 5);
 });
 
 test("public signup requires Discord membership and gives an invite for a confirmed missing member", async () => {

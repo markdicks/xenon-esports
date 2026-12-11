@@ -1,7 +1,17 @@
 import { z } from "zod";
-import type { EventSettings } from "@/lib/community-contract";
+import { tournamentRegistrationAllowed, type EventSettings } from "@/lib/community-contract";
 
 export const valorantTeamSignupPath = "/events/valorant/signup";
+const lateRequestsOpenAt = Date.parse("2026-12-11T00:00:00+02:00");
+export const valorantLateRequestsCloseAt = "2026-12-11T15:00:00.000Z";
+
+export function valorantSignupWindow(settings: EventSettings, signupOpen: boolean, now = Date.now()) {
+  if (now >= lateRequestsOpenAt) {
+    return { open: false, lateRequestOpen: now < Date.parse(valorantLateRequestsCloseAt)
+      && settings.status !== "closed" && settings.status !== "complete" };
+  }
+  return { open: signupOpen && tournamentRegistrationAllowed(settings, now), lateRequestOpen: false };
+}
 export function valorantTournamentDate(startsAt: string | null, schedule?: EventSettings["tournament"]) {
   if (schedule) {
     const format = new Intl.DateTimeFormat("en-ZA", { day: "numeric", month: "long", timeZone: "Africa/Johannesburg" });
@@ -127,6 +137,10 @@ const storedRoster = z.object({
   staffCreation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   contactNote: signupContactNote.optional(),
   detailsRevision: z.string().uuid().optional(),
+  lateRequest: z.object({
+    status: z.enum(["pending", "approved", "declined"]), requestedAt: z.iso.datetime(),
+    reviewedAt: z.iso.datetime().optional(), reviewedBy: z.string().optional(),
+  }).strict().optional(),
   withdrawal: z.object({
     status: valorantWithdrawalStatus, reason: valorantWithdrawalReason, at: z.iso.datetime(),
   }).strict().optional(),
@@ -147,7 +161,12 @@ export function decodeValorantRoster(value: unknown): ValorantRoster {
 
 export function valorantRosterSummary(roster: ValorantRoster) {
   return { entryType: roster.entryType, starterCount: roster.players.length,
-    seeded: !roster.withdrawal && roster.entryType === "team" && roster.players.length === valorantStarters, hasSubstitute: Boolean(roster.substitute) };
+    seeded: !roster.withdrawal && isApprovedValorantEntry(roster) && roster.entryType === "team" && roster.players.length === valorantStarters,
+    hasSubstitute: Boolean(roster.substitute), ...(roster.lateRequest ? { requestStatus: roster.lateRequest.status } : {}) };
+}
+
+export function isApprovedValorantEntry(roster: ValorantRoster) {
+  return !roster.lateRequest || roster.lateRequest.status === "approved";
 }
 
 export function valorantCheckInStatus(roster: ValorantRoster) {

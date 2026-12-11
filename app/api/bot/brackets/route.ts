@@ -5,7 +5,7 @@ import { bracketConfigSchema, bracketId, matchId, seriesScoreSchema, tournamentS
 import { eventIdSchema } from "@/lib/community-contract";
 import { bracketDetail, changeBracket, createBracket, listBrackets } from "@/lib/brackets";
 import { checkInReminderResult, staffCheckInReason, staffValorantTeamSchema, valorantSignupReference, valorantWithdrawalReason, valorantWithdrawalStatus } from "@/lib/valorant-team-contract";
-import { assignValorantSolo, createValorantTeamFromSolos, listValorantSoloOptions, listValorantTeams, setValorantTeamIntake, valorantTeamDetail, withdrawValorantTeam } from "@/lib/valorant-teams";
+import { assignValorantSolo, createValorantTeamFromSolos, listValorantSoloOptions, listValorantTeams, reviewValorantLateSignup, setValorantTeamIntake, valorantTeamDetail, withdrawValorantTeam } from "@/lib/valorant-teams";
 import { claimValorantReminder, finishValorantReminder, overrideValorantCheckIn } from "@/lib/valorant-operations";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,8 +19,9 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...actor, action: z.literal("create"), eventId: eventIdSchema, requestId: z.string().uuid(), config: bracketConfigSchema }).strict(),
   z.object({ ...target, action: z.literal("configure"), config: bracketConfigSchema, confirmReset: z.boolean().default(false) }).strict(),
   z.object({ ...target, action: z.literal("tournament-configure"), config: tournamentSetupSchema, confirmReset: z.boolean().default(false) }).strict(),
-  z.object({ ...actor, action: z.literal("teams"), after: cursor, awaitingCheckIn: z.boolean().default(false) }).strict(),
+  z.object({ ...actor, action: z.literal("teams"), after: cursor, awaitingCheckIn: z.boolean().default(false), pendingRequests: z.boolean().default(false) }).strict(),
   z.object({ ...actor, action: z.literal("team"), reference: valorantSignupReference }).strict(),
+  z.object({ ...actor, action: z.literal("review-signup"), reference: valorantSignupReference, approved: z.boolean() }).strict(),
   z.object({ ...actor, action: z.literal("solo-options"), teamReference: valorantSignupReference.optional(), search: z.string().trim().max(80).default(""), after: cursor }).strict(),
   z.object({ ...actor, action: z.literal("assign-solo"), teamReference: valorantSignupReference, soloReference: valorantSignupReference }).strict(),
   staffValorantTeamSchema.safeExtend({ ...actor, action: z.literal("create-team-from-solos") }).strict(),
@@ -43,8 +44,9 @@ export async function POST(request: Request) {
     if (v.action === "list") return json(await listBrackets(v.guildId));
     if (v.action === "detail") return json(await bracketDetail(v.guildId, v.id));
     if (v.action === "create") return json(await createBracket(v), 201);
-    if (v.action === "teams") return json(await listValorantTeams(v.guildId, v.after, v.awaitingCheckIn));
+    if (v.action === "teams") return json(await listValorantTeams(v.guildId, v.after, v.awaitingCheckIn, v.pendingRequests));
     if (v.action === "team") return json(await valorantTeamDetail(v.guildId, v.reference));
+    if (v.action === "review-signup") return json(await reviewValorantLateSignup(v, v.reference, v.approved));
     if (v.action === "solo-options") return json(await listValorantSoloOptions(v.guildId, v.teamReference, v.search, v.after));
     if (v.action === "assign-solo") return json(await assignValorantSolo(v, v.teamReference, v.soloReference));
     if (v.action === "create-team-from-solos") return json(await createValorantTeamFromSolos(v, v), 201);

@@ -29,7 +29,7 @@ export function ValorantEventActions({ event, showResults = false }: { event: Pu
         </dl>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Button href={valorantTeamSignupPath}>5v5 tournament signup</Button>
+        <Button href={valorantTeamSignupPath}>5v5 signup details</Button>
         {voting ? <Link href="/events/valorant/vote" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">Vote on the format</Link> : null}
         <Link href="/events/valorant/pre-show" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">{registration ? "Register 1v1 pre-show interest" : "1v1 pre-show details"}</Link>
         <Link href="/events/valorant" className="inline-flex min-h-11 items-center text-sm font-bold text-ion hover:underline">Event details</Link>

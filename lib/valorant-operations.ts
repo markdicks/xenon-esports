@@ -7,7 +7,7 @@ import { communityError, communityHash } from "@/lib/community-security";
 import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
 import { sanitizeTeamLogo } from "@/lib/valorant-teams";
 import {
-  decodeValorantRoster, normalizeTeamIdentity, teamPlayerSchema, valorantCheckInStatus, valorantRosterSummary,
+  decodeValorantRoster, isApprovedValorantEntry, normalizeTeamIdentity, teamPlayerSchema, valorantCheckInStatus, valorantRosterSummary,
   type ValorantRoster, type ValorantTeamInput,
 } from "@/lib/valorant-team-contract";
 
@@ -41,6 +41,7 @@ function requireActiveEvent(settings: EventSettings) {
 
 function requireFullTeam(roster: ValorantRoster) {
   if (roster.withdrawal) communityError("An organiser removed this team from the tournament. Contact staff if you need help.");
+  if (!isApprovedValorantEntry(roster)) communityError("Only approved tournament entries can check in.");
   if (!valorantRosterSummary(roster).seeded) communityError("Team check-in requires five starters.");
 }
 

@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     if (session.cookie) response.headers.set("Set-Cookie", session.cookie);
     return response;
   } catch {
-    return meetingJson({ available: false, open: false, proof: null }, 503);
+    return meetingJson({ available: false, open: false, lateRequestOpen: false, proof: null }, 503);
   }
 }
 

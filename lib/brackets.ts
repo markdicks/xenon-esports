@@ -76,7 +76,7 @@ export function auditTournamentTeam(c: PoolConnection, id: string, actor: Actor,
   return audit(c, id, actor, operation, before, { reference, record: after });
 }
 
-async function lockTournamentBracket(c: PoolConnection, id: string, guildId: string) {
+export async function lockTournamentBracket(c: PoolConnection, id: string, guildId: string) {
   const [rows] = await c.execute<RowDataPacket[]>(
     "SELECT state, published FROM event_brackets WHERE id = ? AND guild_id = ? AND event_id = ? FOR UPDATE", [id, guildId, valorantEventId]);
   if (!rows[0]) fail("The Valorant team bracket is unavailable.", 503);
@@ -116,6 +116,16 @@ export async function recordTournamentPlacement(c: PoolConnection, id: string, a
   if (published || Object.keys(state.scores).length) fail("Solo placements are locked once the bracket is shared or scores are recorded.");
   if (seedName) await seedTournamentTeam(c, id, state, seedName, actor);
   await audit(c, id, actor, "soloReferences" in placement ? "team_created_from_solos" : "solo_player_assigned", null, detail);
+}
+
+export async function recordLateSignupReview(c: PoolConnection, id: string, actor: Actor,
+  request: { reference: string; approved: boolean; seedName: string | null }) {
+  const { state, published } = await lockTournamentBracket(c, id, actor.guildId);
+  if (request.approved && (published || Object.keys(state.scores).length)) {
+    fail("Late requests can only be approved before the bracket is shared or scores are recorded.");
+  }
+  if (request.seedName) await seedTournamentTeam(c, id, state, request.seedName, actor);
+  await audit(c, id, actor, request.approved ? "late_request_approved" : "late_request_declined", null, { reference: request.reference });
 }
 
 export async function recordTournamentWithdrawal(c: PoolConnection, id: string, actor: Actor,

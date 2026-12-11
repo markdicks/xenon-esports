@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
-import { teamLogoMaxBytes, teamLogoTypes, valorantStarters } from "@/lib/valorant-team-contract";
+import { teamLogoMaxBytes, teamLogoTypes, valorantLateRequestsCloseAt, valorantStarters } from "@/lib/valorant-team-contract";
 
 const endpoint = "/api/events/valorant/signup";
 const inputClass = "mt-2 w-full rounded-md border border-white/15 bg-black/30 px-4 py-3 text-white outline-none focus:border-ion focus:ring-2 focus:ring-ion/20";
@@ -92,14 +92,14 @@ async function loadSignupSession(signal?: AbortSignal) {
     const response = await fetch(endpoint, { cache: "no-store", signal });
     const data = await response.json();
     if (!response.ok || data.available !== true) throw new Error("Signup unavailable");
-    return { available: true, open: data.open === true, proof: typeof data.proof === "string" ? data.proof : null };
+    return { available: true, open: data.open === true, lateRequestOpen: data.lateRequestOpen === true, proof: typeof data.proof === "string" ? data.proof : null };
   } catch {
-    return { available: false, open: false, proof: null };
+    return { available: false, open: false, lateRequestOpen: false, proof: null };
   }
 }
 
 export function TeamSignupForm() {
-  const [session, setSession] = useState<{ available: boolean; open: boolean; proof: string | null } | null>(null);
+  const [session, setSession] = useState<Awaited<ReturnType<typeof loadSignupSession>> | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [invite, setInvite] = useState(false);
@@ -107,11 +107,13 @@ export function TeamSignupForm() {
   const [entryType, setEntryType] = useState<"solo" | "team">("team");
   const [starterCount, setStarterCount] = useState(valorantStarters);
   const [captainIndex, setCaptainIndex] = useState("");
-  const [receipt, setReceipt] = useState<{ reference: string; name: string; seeded: boolean; hasSubstitute: boolean } | null>(null);
+  const [receipt, setReceipt] = useState<{ reference: string; name: string; seeded: boolean; hasSubstitute: boolean; requestStatus?: "pending" | "approved" | "declined" } | null>(null);
   const buttonLock = useRef(false);
   const lastRequest = useRef<{ body: string; id: string } | null>(null);
   const inviteField = useRef<HTMLInputElement>(null);
   const notice = useRef<HTMLDivElement>(null);
+  const late = session?.lateRequestOpen === true;
+  const canSubmit = session?.open || late;
 
   async function refresh() {
     setSession(await loadSignupSession());
@@ -129,9 +131,20 @@ export function TeamSignupForm() {
     if (error || receipt) notice.current?.focus();
   }, [error, receipt]);
 
+  useEffect(() => {
+    if (!late) return;
+    const remaining = Date.parse(valorantLateRequestsCloseAt) - Date.now();
+    if (remaining <= 0 || remaining > 24 * 60 * 60 * 1_000) return;
+    const request = new AbortController();
+    const timer = setTimeout(() => void loadSignupSession(request.signal).then((value) => {
+      if (!request.signal.aborted) setSession(value);
+    }), remaining + 1_000);
+    return () => { clearTimeout(timer); request.abort(); };
+  }, [late]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!session?.proof || buttonLock.current) return;
+    if (!canSubmit || !session?.proof || buttonLock.current) return;
     const form = new FormData(event.currentTarget);
     buttonLock.current = true;
     setPending(true);
@@ -162,10 +175,10 @@ export function TeamSignupForm() {
       const data = await response.json();
       if (!response.ok || data.success !== true) {
         if (data.code === "CAPTAIN_NOT_IN_DISCORD") setInvite(true);
-        if (response.status === 403) void refresh();
+        if (response.status === 403 || response.status === 409) void refresh();
         throw new Error(data.error || "We couldn’t confirm your signup. Your answers are still here. Try again.");
       }
-      setReceipt({ reference: data.reference, name: payload.teamName, seeded: data.seeded === true, hasSubstitute: data.hasSubstitute === true });
+      setReceipt({ reference: data.reference, name: payload.teamName, seeded: data.seeded === true, hasSubstitute: data.hasSubstitute === true, requestStatus: data.requestStatus });
     } catch (failure) {
       setError(failure instanceof Error && !(failure instanceof TypeError || failure instanceof SyntaxError)
         ? failure.message : "We couldn’t confirm your signup. Your answers are still here. Try again.");
@@ -193,28 +206,32 @@ export function TeamSignupForm() {
 
   return <div className="mt-8">
     {receipt ? <div ref={notice} tabIndex={-1} role="status" className="community-notice">
-      <h2 className="font-display text-2xl font-black text-white">{receipt.name ? `${receipt.name} is registered.` : "Your solo signup is registered."}</h2>
-      <p className="mt-2">Keep reference <strong className="text-white">{receipt.reference}</strong>. {receipt.seeded
-        ? "Your team is in the bracket. Organisers will share match details with your captain in Discord."
+      <h2 className="font-display text-2xl font-black text-white">{receipt.requestStatus === "pending" ? "Late request received."
+        : receipt.requestStatus === "declined" ? "Late request declined."
+        : receipt.name ? `${receipt.name} is registered.` : "Your solo signup is registered."}</h2>
+      <p className="mt-2">Keep reference <strong className="text-white">{receipt.reference}</strong>. {receipt.requestStatus === "pending"
+        ? "Your request is awaiting organiser approval. A tournament spot is only confirmed after review."
+        : receipt.requestStatus === "declined" ? "Contact the organisers in Discord if you have questions."
+        : receipt.seeded ? "Your team is in the bracket. Organisers will share match details with your captain in Discord."
         : "Organisers can contact you in Discord to help fill a team. Teams enter the bracket once they have five starters."}</p>
-      {!receipt.hasSubstitute || !receipt.seeded ? <button type="button" onClick={() => setReceipt(null)} className="community-text-action mt-3">
-        {receipt.seeded ? "Add a substitute" : "Update signup"}
+      {(late && receipt.requestStatus === "pending") || (session?.open && (!receipt.hasSubstitute || !receipt.seeded)) ? <button type="button" onClick={() => setReceipt(null)} className="community-text-action mt-3">
+        {late ? "Update late request" : receipt.seeded ? "Add a substitute" : "Update signup"}
       </button> : null}
     </div> : null}
     <div hidden={Boolean(receipt)}>
     {session && !session.available ? <div className="community-notice" role="status">
       Team signup is temporarily unavailable. <button type="button" onClick={() => void refresh()} className="community-text-action">Try again</button>
     </div> : null}
-    {session?.available && !session.open ? <p className="community-notice" role="status">Team signup is closed.</p> : null}
+    {session?.available && !canSubmit ? <p className="community-notice" role="status">The signup window is closed.</p> : null}
     <form method="post" onSubmit={submit}>
-      <fieldset disabled={!session?.open || !session.proof || pending} className="grid gap-6 border-t border-white/10 pt-6">
+      <fieldset disabled={!canSubmit || !session?.proof || pending} className="grid gap-6 border-t border-white/10 pt-6">
         <legend className="sr-only">Valorant tournament signup</legend>
         <input name="website" className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" />
         <fieldset className="grid gap-2">
-          <legend className="text-sm font-semibold text-white">How are you signing up?</legend>
+          <legend className="text-sm font-semibold text-white">{late ? "Who is the request for?" : "How are you signing up?"}</legend>
           <div className="mt-2 flex flex-wrap gap-5 text-sm text-white">
-            <label className="inline-flex items-center gap-2"><input type="radio" name="entryType" value="team" checked={!solo} onChange={() => setEntryType("team")} className="accent-cyan-300" /> Register a team</label>
-            <label className="inline-flex items-center gap-2"><input type="radio" name="entryType" value="solo" checked={solo} onChange={() => setEntryType("solo")} className="accent-cyan-300" /> Sign up solo</label>
+            <label className="inline-flex items-center gap-2"><input type="radio" name="entryType" value="team" checked={!solo} onChange={() => setEntryType("team")} className="accent-cyan-300" /> {late ? "A team" : "Register a team"}</label>
+            <label className="inline-flex items-center gap-2"><input type="radio" name="entryType" value="solo" checked={solo} onChange={() => setEntryType("solo")} className="accent-cyan-300" /> {late ? "A solo player" : "Sign up solo"}</label>
           </div>
         </fieldset>
         {!solo ? <div className="grid gap-4 sm:grid-cols-2">
@@ -257,8 +274,8 @@ export function TeamSignupForm() {
         </> : null}
         <p className="text-sm leading-6 text-steel">{solo ? "Your Riot ID and Discord are available to event organisers."
           : "Make sure your players agree to be entered. The roster and captain’s Discord are available to event organisers."} You or your captain must be in Xenon Discord.</p>
-        <p className="text-sm leading-6 text-steel">Updating a signup? Use the original browser and Discord account to add starters or a substitute.</p>
-        <button type="submit" className="community-submit">{pending ? "Checking Discord and registering…" : !session ? "Loading signup…" : solo ? "Sign up solo" : "Save team signup"}</button>
+        <p className="text-sm leading-6 text-steel">{late ? "Organisers review all late requests. Use the original browser and Discord account to update a pending request." : "Updating a signup? Use the original browser and Discord account to add starters or a substitute."}</p>
+        <button type="submit" className="community-submit">{pending ? "Checking Discord and submitting…" : !session ? "Loading signup…" : late ? "Send late request" : solo ? "Sign up solo" : "Save team signup"}</button>
       </fieldset>
       {error ? <div ref={notice} tabIndex={-1} className="mt-4" role="alert">
         <p className="community-error">{error}</p>
