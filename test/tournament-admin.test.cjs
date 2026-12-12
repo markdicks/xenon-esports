@@ -113,7 +113,7 @@ test("captain schedule notices use the effective time and revision without takin
   const previous = process.env.WEBSITE_BOT_TOKEN;
   process.env.WEBSITE_BOT_TOKEN = "test-schedule-notice-secret";
   t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
-  const { service, liveId, audit } = environment();
+  const { service, storage, liveId, audit } = environment();
   const { id } = await service.adoptTournament(owner, liveId);
   const before = await service.tournamentDetail(owner, id);
   const match = before.matches[0];
@@ -128,14 +128,36 @@ test("captain schedule notices use the effective time and revision without takin
   const notices = await service.editTournament(owner, id, { action: "prepare-notice", matchId, revision: saved.revision });
   assert.equal(notices.startsAt, startsAt);
   assert.equal(notices.deliveries.length, 2);
-  for (const side of [0, 1]) {
-    await service.editTournament(owner, id, { action: "delivery", matchId, side, generation: notices.generation, scheduledNotice: true });
-  }
+  const broadcast = async () => {
+    const detail = await service.tournamentDetail(owner, id);
+    return storage.publicTournamentBroadcast(id, detail.matches, detail.state);
+  };
+  const delivery = (side, noticeStartsAt) => service.editTournament(owner, id, {
+    action: "delivery", matchId, side, generation: notices.generation, scheduledNotice: true, noticeStartsAt,
+  });
+  assert.equal((await broadcast()).matchStarts, undefined);
+  await delivery(0, startsAt);
+  assert.equal((await broadcast()).matchStarts, undefined);
+  await delivery(1);
+  assert.equal((await broadcast()).matchStarts, undefined);
+  await delivery(1, startsAt);
+  assert.deepEqual((await broadcast()).matchStarts, { [matchId]: startsAt });
+  assert.doesNotMatch(JSON.stringify(await broadcast()), /555555555555555555|lobbyCode|noticeStartsAt/);
   const updated = await service.tournamentDetail(owner, id);
   assert.ok(!updated.focus);
   assert.deepEqual(updated.sessions.find((session) => session.id === matchId).delivered, [true, true]);
   const entry = audit.find((item) => item.operation === "tournament_prepare-notice");
   assert.deepEqual(entry.new_state, { matchId, startsAt });
+  const newStart = "2026-12-12T13:30:00.000Z";
+  await service.editTournament(owner, id, { action: "match-start", matchId, revision: updated.revision, startsAt: newStart });
+  assert.equal((await broadcast()).matchStarts, undefined);
+  await assert.rejects(delivery(0, startsAt), /match time changed/);
+  const rescheduled = await service.tournamentDetail(owner, id);
+  await service.editTournament(owner, id, { action: "prepare-notice", matchId, revision: rescheduled.revision });
+  await delivery(0, newStart);
+  assert.equal((await broadcast()).matchStarts, undefined);
+  await delivery(1, newStart);
+  assert.deepEqual((await broadcast()).matchStarts, { [matchId]: newStart });
 });
 
 test("private rehearsal copies bracket layout, scopes access, runs both captains, and returns OBS to the bracket with the map result", async (t) => {

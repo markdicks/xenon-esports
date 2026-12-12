@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
 import { applyBracketScore, bracketConfigSchema, bracketStateSchema, convertToDoubleElimination, lockCheckInSeeds, resolveBracket, withdrawBracketSeed, type BracketConfig, type BracketState, type SeriesScore, type tournamentSetupSchema } from "@/lib/bracket-contract";
@@ -46,7 +46,12 @@ export async function publicBracket(id: string): Promise<PublicBracket | null> {
     delete bracket.state.intakeClosedManually;
     delete bracket.state.checkInSeeding;
     if (!bracket.state.tournamentAdmin) return bracket;
-    return { ...bracket, broadcast: await publicTournamentBroadcast(id, bracket.matches) };
+    const broadcast = await publicTournamentBroadcast(id, bracket.matches, bracket.state);
+    // Defaults can change with the event schedule even when the bracket row revision stays the same.
+    const revision = broadcast?.matchStarts
+      ? `${bracket.revision}.${createHash("sha256").update(JSON.stringify(broadcast.matchStarts)).digest("base64url")}`
+      : bracket.revision;
+    return { ...bracket, revision, broadcast };
   } catch (error) { if ((error as { code?: string }).code === "ER_NO_SUCH_TABLE") return null; throw error; }
 }
 export async function publicValorantBracketId(): Promise<string | null> {

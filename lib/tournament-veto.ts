@@ -19,6 +19,7 @@ type MapName = z.infer<typeof map>;
 type Agent = z.infer<typeof agent>;
 export type VetoSide = {
   name: string; seed: number; captain: string; delivered?: boolean; ready?: boolean;
+  noticeStartsAt?: string;
   ban?: MapName; picks?: [MapName, MapName]; agentVote?: boolean; agents?: [Agent, Agent];
 };
 export type VetoMatch = {
@@ -92,5 +93,6 @@ export function vetoSummary(match: VetoMatch) {
 
 export type VetoSummary = ReturnType<typeof vetoSummary>;
 export type TournamentBroadcast = { rehearsal: boolean; current: VetoSummary | null;
+  matchStarts?: Record<string, string>;
   previous: { teams: string[]; score: { a: number | null; b: number | null }; map?: { name: string; a: number; b: number } } | null };
 export type CaptainPanel = { match: VetoSummary; side: 0 | 1; availableMaps: MapName[]; lobbyCode: string | null; rehearsal: boolean; finished: boolean };

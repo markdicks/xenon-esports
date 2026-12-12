@@ -64,7 +64,7 @@ export function sameVetoTeams(session: VetoMatch, match: ResolvedMatch) {
     && match.teamB?.seed === session.sides[1].seed && match.teamB?.name === session.sides[1].name;
 }
 
-export async function publicTournamentBroadcast(id: string, matches: ResolvedMatch[]): Promise<TournamentBroadcast | undefined> {
+export async function publicTournamentBroadcast(id: string, matches: ResolvedMatch[], state?: BracketState): Promise<TournamentBroadcast | undefined> {
   const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT settings FROM event_tournament_admin WHERE bracket_id = ?", [id]);
   if (!rows[0]) return undefined;
   const settings = tournamentSettings(rows[0].settings);
@@ -75,6 +75,19 @@ export async function publicTournamentBroadcast(id: string, matches: ResolvedMat
   const session = previous && settings.matches[previous.id];
   const mapScore = session?.mapScores?.at(-1);
   const name = session && mapScore ? vetoMaps(session)[session.mapScores!.length - 1] : null;
+  const notified = matches.flatMap((match) => {
+    const active = settings.matches[match.id];
+    const startsAt = active?.sides[0].noticeStartsAt;
+    return startsAt && !active.canceled && startsAt === active.sides[1].noticeStartsAt && sameVetoTeams(active, match)
+      ? [{ id: match.id, startsAt }] : [];
+  });
+  let matchStarts: Record<string, string> | undefined;
+  if (state && notified.length) {
+    const schedule = buildTournamentSchedule(state, await tournamentScheduleConfig(settings), matches, settings.matchStarts);
+    const currentStarts = new Map([...schedule.friday, ...schedule.saturday].map((slot) => [slot.matchId, slot.start]));
+    const confirmed = notified.filter((match) => currentStarts.get(match.id) === match.startsAt);
+    if (confirmed.length) matchStarts = Object.fromEntries(confirmed.map((match) => [match.id, match.startsAt]));
+  }
   return { rehearsal: settings.rehearsal, current, previous: previous ? { teams: [previous.teamA!.name, previous.teamB!.name], score: previous.score,
-    ...(name && mapScore ? { map: { name, ...mapScore } } : {}) } : null };
+    ...(name && mapScore ? { map: { name, ...mapScore } } : {}) } : null, ...(matchStarts ? { matchStarts } : {}) };
 }

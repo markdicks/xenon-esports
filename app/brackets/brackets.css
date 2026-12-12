@@ -34,6 +34,7 @@
 .bracket-match.is-complete { border-color: #c98fb249; }
 .bracket-match-heading { display: flex; justify-content: space-between; gap: 8px; padding: 11px 12px; background: #ffffff05; color: #aeb7c7; font-size: 10px; line-height: 1.6; }
 .bracket-match-heading > span:last-child { flex: none; color: var(--bracket-accent); }
+.bracket-match-time { display: block; padding: 7px 12px; background: var(--bracket-tint); color: var(--bracket-accent); font-size: 12px; font-weight: 700; }
 .bracket-team { display: grid; grid-template-columns: 21px minmax(0, 1fr) 24px; align-items: center; gap: 8px; min-height: 42px; padding: 7px 12px; border-top: 1px solid #ffffff0b; color: #d6d4e1; }
 .bracket-team small { color: #8d8da3; font-size: 10px; }
 .bracket-team > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

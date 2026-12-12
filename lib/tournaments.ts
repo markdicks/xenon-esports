@@ -16,7 +16,7 @@ type Edit = { action: "roles"; roleIds: string[] } | { action: "captain"; team: 
   | { action: "convert-double"; revision: string }
   | { action: "prepare" | "begin" | "focus" | "cancel"; matchId: string }
   | { action: "prepare-notice"; matchId: string; revision: string }
-  | { action: "delivery"; matchId: string; generation: string; side: 0 | 1; scheduledNotice?: boolean }
+  | { action: "delivery"; matchId: string; generation: string; side: 0 | 1; scheduledNotice?: boolean; noticeStartsAt?: string }
   | { action: "lobby"; matchId: string; code: string } | { action: "score"; matchId: string; revision: string; score: SeriesScore; confirmReset: boolean }
   | { action: "map-result"; matchId: string; revision: string; game: number; score: { a: number; b: number }; confirmReset?: boolean }
   | { action: "walkover"; matchId: string; revision: string; winner: "a" | "b" | null; reason: string; confirmReset: boolean }
@@ -200,6 +200,12 @@ function signLink(id: string, session: VetoMatch, side: 0 | 1) {
   return `${fields}.${signature}`;
 }
 
+async function scheduledMatchStart(state: BracketState, settings: TournamentSettings, matchId: string) {
+  const config = await tournamentScheduleConfig(settings);
+  const schedule = buildTournamentSchedule(state, config, undefined, settings.matchStarts);
+  return [...schedule.friday, ...schedule.saturday].find((slot) => slot.matchId === matchId && slot.status === "ready")?.start;
+}
+
 function startVeto(id: string, settings: TournamentSettings, match: ReturnType<typeof playedMatch>, actor: TournamentActor) {
   if (match.complete || match.score.a !== null || match.score.b !== null) fail("This match already has a result or a score in progress.");
   const original = settings.matches[match.id];
@@ -347,11 +353,8 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
           if (row.revision !== edit.revision) fail("The tournament changed. Refresh the schedule before messaging captains.");
           const current = settings.matches[match.id];
           if (current?.started && !current.canceled) fail("This match has already started.");
-          const config = await tournamentScheduleConfig(settings);
-          const schedule = buildTournamentSchedule(state, config, undefined, settings.matchStarts);
-          const slot = [...schedule.friday, ...schedule.saturday].find((entry) => entry.matchId === match.id && entry.status === "ready");
-          if (!slot) fail("Save a scheduled start time before messaging captains.");
-          scheduledStart = slot.start;
+          scheduledStart = await scheduledMatchStart(state, settings, match.id);
+          if (!scheduledStart) fail("Save a scheduled start time before messaging captains.");
           detail = { ...detail, startsAt: scheduledStart };
         }
         const session = startVeto(id, settings, match, actor);
@@ -365,11 +368,20 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
         const session = settings.matches[match.id];
         if (!session || session.canceled || !sameVetoTeams(session, match) || match.complete) fail("Open an active veto for this match first.");
         switch (edit.action) {
-          case "delivery":
+          case "delivery": {
             if (session.generation !== edit.generation || settings.rehearsal) fail("That captain link was replaced.");
-            session.sides[edit.side].delivered = true;
+            const captain = session.sides[edit.side];
+            if (edit.scheduledNotice && edit.noticeStartsAt) {
+              const currentStart = await scheduledMatchStart(state, settings, match.id);
+              if (currentStart !== edit.noticeStartsAt) fail("The match time changed. Message the captains with the updated time.");
+              captain.noticeStartsAt = currentStart;
+              detail.noticeStartsAt = currentStart;
+            }
+            captain.delivered = true;
             if (!edit.scheduledNotice && session.sides.every((side) => side.delivered)) settings.focus ??= session.id;
-            detail = { ...detail, team: session.sides[edit.side].name }; break;
+            detail.team = captain.name;
+            break;
+          }
           case "lobby":
             if (settings.rehearsal && edit.code && !/^TEST[-A-Z0-9]*$/i.test(edit.code)) fail("Use a dummy lobby code starting with TEST in a rehearsal.", 400);
             session.lobbyCode = edit.code || undefined;

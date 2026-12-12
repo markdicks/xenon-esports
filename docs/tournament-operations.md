@@ -63,7 +63,7 @@ Under **Schedule settings and match admins**, set Friday and Saturday kickoffs, 
 
 Use **Edit start time** on a match in **Schedule** to pick either tournament date in SAST, including a start before the default kickoff. Dependent rounds follow their feeders, and independent qualifying matches can use both configured lanes on either day. Intermission follows the resulting schedule. Choose **Use automatic time** to remove the override.
 
-Once both teams are confirmed, use **Message captains** beside the match to DM the scheduled start, the 15-minute availability deadline, the 10-minute lobby deadline and the 5-minute veto deadline. Each DM includes the captain’s private veto link. If the start changes, use the same button to send the updated schedule.
+Once both teams are confirmed, use **Message captains** beside the match to DM the scheduled start, the 15-minute availability deadline, the 10-minute lobby deadline and the 5-minute veto deadline. Each DM includes the captain’s private veto link. The public bracket shows the start time in SAST once delivery is confirmed for both captains. If the start changes, use the same button to confirm the updated time on the bracket.
 
 To correct results, choose the match under **Matches → Scores**. Edit a recorded game’s round score to recalculate the series and bracket. Use **Edit series score** to enter map wins directly. Confirm any correction that would clear saved maps or later bracket results.
 
