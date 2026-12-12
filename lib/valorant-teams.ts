@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
-import sharp from "sharp";
+import { storedBroadcastLogo } from "@/lib/valorant-logo";
 import { bracketStateSchema } from "@/lib/bracket-contract";
 import { appendTournamentEntrant, changeTournamentIntake, lockTournamentBracket, recordLateSignupReview, recordTournamentPlacement, recordTournamentWithdrawal } from "@/lib/brackets";
 import { tournamentCheckInWindow, valorantEventId } from "@/lib/community-contract";
@@ -9,7 +9,7 @@ import { communityError, communityHash } from "@/lib/community-security";
 import { getDbPool } from "@/lib/db";
 import { captainVerifierConfigured } from "@/lib/valorant-captain";
 import {
-  decodeValorantRoster, isApprovedValorantEntry, normalizeTeamIdentity, teamLogoMaxBytes, valorantCheckInStatus, valorantRosterSummary, valorantSignupWindow, valorantStarters,
+  decodeValorantRoster, isApprovedValorantEntry, normalizeTeamIdentity, valorantCheckInStatus, valorantRosterSummary, valorantSignupWindow, valorantStarters,
   type StaffValorantTeamInput, type ValorantRoster, type ValorantTeamInput, type ValorantWithdrawalStatus, type VerifiedCaptain,
 } from "@/lib/valorant-team-contract";
 import { ensureValorantTeamIntake } from "@/lib/valorant-team-storage";
@@ -118,21 +118,7 @@ export async function prepareTeamSignup(input: ValorantTeamInput, payloadHash: s
   });
 }
 
-export async function sanitizeTeamLogo(logo: ValorantTeamInput["logo"]) {
-  if (!logo) return null;
-  const source = Buffer.from(logo.base64, "base64");
-  if (source.length > teamLogoMaxBytes || source.toString("base64") !== logo.base64) {
-    communityError("Use a PNG, JPEG or WebP team logo up to 512 KB.", 400);
-  }
-  try {
-    const image = sharp(source, { limitInputPixels: 4096 * 4096, failOn: "warning" });
-    const meta = await image.metadata();
-    if (`image/${meta.format}` !== logo.type || (meta.pages ?? 1) > 1) throw new Error("Unsupported logo");
-    return await image.rotate().resize(768, 768, { fit: "inside", withoutEnlargement: true }).webp({ quality: 88 }).toBuffer();
-  } catch {
-    communityError("The logo could not be read. Use a static PNG, JPEG or WebP up to 4096 × 4096 pixels.", 400);
-  }
-}
+export { sanitizeTeamLogo } from "@/lib/valorant-logo";
 
 export async function registerValorantTeam(input: ValorantTeamInput, captain: VerifiedCaptain, logo: Buffer | null, payloadHash: string, identity: SignupIdentity) {
   return communityEventTransaction(valorantEventId, async (c, event) => {
@@ -299,7 +285,7 @@ export async function valorantTeamDetail(guildId: string, reference: string) {
     canAssignSolo: !rosterLocked && roster.entryType === "team" && isApprovedValorantEntry(roster) && !roster.withdrawal && !summary.seeded && !Number(row.published) && !Number(row.score_count),
     canApproveRequest: !rosterLocked && roster.lateRequest?.status === "pending" && !Number(row.published) && !Number(row.score_count),
     players: roster.players.map((player) => ({ ...player, placed: placed.has(playerKey(player.riotId)) })), substitute: roster.substitute,
-    logo: Buffer.isBuffer(row.logo) ? row.logo.toString("base64") : null,
+    logo: (await storedBroadcastLogo(row.logo))?.toString("base64") ?? null,
   } };
 }
 
