@@ -8,6 +8,7 @@ import { valorantEventId } from "@/lib/community-contract";
 import { countdownTargets, ensureTournamentStorage, sameVetoTeams, tournamentScheduleConfig, tournamentSettings, type TournamentSettings } from "@/lib/tournament-storage";
 import { applyVetoAction, availableVetoMaps, competitiveMaps, vetoMaps, vetoPhase, vetoSummary, type CaptainPanel, type VetoAction, type VetoMatch } from "@/lib/tournament-veto";
 import { buildTournamentSchedule, scheduleDayForStart, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
+import { canShowIntermissionMatch, intermissionStreams, type IntermissionAssignments } from "@/lib/stream-intermission";
 
 export type TournamentActor = { guildId: string; actorId: string; actorName: string; owner: boolean; communityManager: boolean; roleIds: string[] };
 type BracketRow = RowDataPacket & { id: string; guild_id: string; event_id: string; revision: string; state: unknown; published: number };
@@ -23,6 +24,7 @@ type Edit = { action: "roles"; roleIds: string[] } | { action: "captain"; team: 
   | { action: "schedule"; revision: string; schedule: TournamentScheduleConfig }
   | { action: "match-start"; revision: string; matchId: string; startsAt: string | null }
   | { action: "broadcast-start"; revision: string; startsAt: string | null }
+  | { action: "intermission-matches"; revision: string; matches: IntermissionAssignments }
   | { action: "overview" };
 
 const decodeBracket = (raw: unknown) => bracketStateSchema.parse(typeof raw === "string" ? JSON.parse(raw) : raw);
@@ -94,6 +96,9 @@ export async function tournamentDetail(actor: TournamentActor, id: string) {
   const schedule = buildTournamentSchedule(state, scheduleConfig, bracket.matches, settings.matchStarts);
   return { id: row.id, revision: row.revision, state, ...bracket, published: Boolean(row.published), rehearsal: settings.rehearsal,
     schedule, broadcastStart: settings.broadcastStart ?? null, countdowns: countdownTargets(state, settings, schedule, Date.now()),
+    intermissionMatches: settings.intermissionMatches ?? { "1": null, "2": null },
+    intermissionOptions: bracket.matches.filter(canShowIntermissionMatch).map((match) => ({ id: match.id, label: match.label,
+      teams: [match.teamA.name, match.teamB.name] })),
     matchRevisions: Object.fromEntries(bracket.matches.map((match) => [match.id, matchRevision(match, settings)])),
     roleIds: settings.roles, canManageRoles: mayManageRoles(actor, settings), captains: settings.captains, focus: settings.focus,
     sessions: Object.values(settings.matches).map((session) => ({ ...vetoSummary(session), delivered: session.sides.map((side) => Boolean(side.delivered)),
@@ -264,6 +269,17 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
       if (row.revision !== edit.revision) fail("The tournament changed. Reload before saving its schedule.");
       settings.schedule = edit.schedule;
       detail = { ...edit.schedule };
+    } else if (edit.action === "intermission-matches") {
+      if (row.revision !== edit.revision) fail("The tournament changed. Refresh before assigning stream matchups.");
+      const available = resolveBracket(state).matches.filter(canShowIntermissionMatch);
+      for (const stream of intermissionStreams) {
+        const matchId = edit.matches[stream];
+        if (matchId && matchId !== settings.intermissionMatches?.[stream] && !available.some((match) => match.id === matchId)) {
+          fail(`Choose a matchup with two confirmed teams for Stream ${stream}.`, 400);
+        }
+      }
+      detail = { previous: settings.intermissionMatches ?? null, matches: edit.matches };
+      settings.intermissionMatches = edit.matches;
     } else if (edit.action === "broadcast-start" || edit.action === "match-start") {
       if (row.revision !== edit.revision) fail("The tournament changed. Refresh before saving start times.");
       if (edit.action === "broadcast-start") {

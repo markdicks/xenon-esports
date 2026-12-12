@@ -22,7 +22,7 @@ function environment() {
     if (sql.startsWith("SELECT b.id, b.state")) return [[...brackets.values()].filter((row) => row.guild_id === a && row.event_id === b).map((row) => ({ ...row, settings: settings.get(row.id) }))];
     if (sql.startsWith("SELECT b.state, a.settings")) {
       const row = brackets.get(a);
-      return [row?.published && settings.has(a) ? [{ state: structuredClone(row.state), settings: structuredClone(settings.get(a)), event_id: row.event_id }] : []];
+      return [row?.published && settings.has(a) ? [{ state: structuredClone(row.state), settings: structuredClone(settings.get(a)) }] : []];
     }
     if (sql.startsWith("SELECT id, guild_id")) return [[...brackets.values()].filter((row) => row.id === a && (!b || row.guild_id === b)).map((row) => structuredClone(row))];
     if (sql.startsWith("SELECT event_id FROM")) return [[brackets.get(a)].filter(Boolean)];
@@ -195,6 +195,40 @@ test("public intermission follows the featured series and skips a completed or c
   assert.equal(fallback.details.matchup.status, "next");
   brackets.get(id).published = 0;
   assert.equal(await storage.publicTournamentCountdowns(id, true), null);
+});
+
+test("two published intermission sources follow separate lanes and accept staff match assignments", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-11T16:00:00.000Z"));
+  const { service, storage, liveId, brackets, audit } = environment();
+  brackets.get(liveId).state.entrants.push("Echo", "Foxtrot", "Golf", "Hotel");
+  const { id } = await service.adoptTournament(owner, liveId);
+  await service.editTournament(owner, id, { action: "roles", roleIds: operator.roleIds });
+  await service.editTournament(owner, id, { action: "sharing", enabled: true });
+  const detail = await service.tournamentDetail(operator, id);
+  assert.deepEqual(detail.intermissionMatches, { "1": null, "2": null });
+  const lane1 = detail.schedule.friday.find((slot) => slot.lane === 1);
+  const lane2 = detail.schedule.friday.find((slot) => slot.lane === 2);
+  const stream = (streamId) => storage.publicTournamentCountdowns(id, true, streamId);
+  assert.notEqual(lane1.matchId, lane2.matchId);
+  assert.equal((await stream("1")).intermission.matchId, lane1.matchId);
+  assert.equal((await stream("2")).intermission.matchId, lane2.matchId);
+  const assignment = { action: "intermission-matches", revision: detail.revision, matches: { "1": null, "2": lane1.matchId } };
+  await assert.rejects(service.editTournament(keepOut, id, assignment), { status: 404 });
+  await assert.rejects(service.editTournament(operator, id, { ...assignment, matches: { "1": null, "2": "u9m9" } }), { status: 400 });
+  await service.editTournament(operator, id, assignment);
+  assert.equal((await stream("2")).intermission.matchId, lane1.matchId);
+  assert.notEqual((await stream("1")).intermission?.matchId, lane1.matchId);
+  assert.deepEqual((await service.tournamentDetail(operator, id)).intermissionMatches, assignment.matches);
+  assert.equal(audit.at(-1).operation, "tournament_intermission-matches");
+  await assert.rejects(service.editTournament(operator, id, assignment), /Refresh before assigning stream matchups/);
+  await service.editTournament(operator, id, { action: "score", matchId: lane1.matchId, revision: detail.matchRevisions[lane1.matchId],
+    score: { a: 1, b: 0 }, confirmReset: false });
+  assert.equal((await stream("2")).details.matchup, null);
+  assert.ok((await stream("1")).details.matchup);
+  assert.notEqual((await stream("1")).intermission?.matchId, lane1.matchId);
+  await service.editTournament(owner, id, { action: "sharing", enabled: false });
+  assert.equal(await stream("1"), null);
+  assert.equal(await stream("2"), null);
 });
 
 test("private rehearsal copies bracket layout, scopes access, runs both captains, and returns OBS to the bracket with the map result", async (t) => {

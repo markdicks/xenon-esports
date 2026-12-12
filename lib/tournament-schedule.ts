@@ -174,9 +174,13 @@ export function buildTournamentSchedule(state: BracketState, config: TournamentS
 type CountdownTarget = { startsAt: string; label: string; matchId?: string };
 export type TournamentCountdowns = { startingSoon: CountdownTarget | null; intermission: CountdownTarget | null };
 
-export function tournamentCountdowns(schedule: ReturnType<typeof buildTournamentSchedule>, startsAt: string | null, started: ReadonlySet<string>, now: number): TournamentCountdowns {
+export function upcomingTournamentSlots(schedule: ReturnType<typeof buildTournamentSchedule>, now: number) {
   const today = sastMidnight(now);
-  const slots = [...schedule.friday, ...schedule.saturday].filter((slot) => slot.status !== "conditional" && sastMidnight(Date.parse(slot.start)) >= today);
+  return [...schedule.friday, ...schedule.saturday].filter((slot) => slot.status !== "conditional" && sastMidnight(Date.parse(slot.start)) >= today);
+}
+
+export function tournamentCountdowns(schedule: ReturnType<typeof buildTournamentSchedule>, startsAt: string | null, started: ReadonlySet<string>, now: number): TournamentCountdowns {
+  const slots = upcomingTournamentSlots(schedule, now);
   const opening = slots[0];
   const next = slots.find((slot) => slot.status !== "completed" && !started.has(slot.matchId));
   const target = (slot: (typeof slots)[number] | undefined) => slot ? { startsAt: slot.start, label: slot.teams.join(" vs "), matchId: slot.matchId } : null;

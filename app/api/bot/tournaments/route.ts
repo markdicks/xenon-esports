@@ -39,6 +39,8 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...tournament, action: z.literal("schedule"), revision: z.string().uuid(), schedule: tournamentScheduleSchema }).strict(),
   z.object({ ...match, action: z.literal("match-start"), revision: z.string().uuid(), startsAt: z.iso.datetime().nullable() }).strict(),
   z.object({ ...tournament, action: z.literal("broadcast-start"), revision: z.string().uuid(), startsAt: z.iso.datetime().nullable() }).strict(),
+  z.object({ ...tournament, action: z.literal("intermission-matches"), revision: z.string().uuid(),
+    matches: z.object({ "1": matchId.nullable(), "2": matchId.nullable() }).strict() }).strict(),
 ]);
 
 export async function POST(request: Request) {

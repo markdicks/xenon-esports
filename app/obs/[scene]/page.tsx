@@ -5,9 +5,12 @@ import { StreamCountdown } from "@/components/brackets/StreamCountdown";
 import { StreamIntermission } from "@/components/brackets/StreamIntermission";
 
 const scenes = {
-  "starting-soon": { title: "Starting Soon", message: "The broadcast will begin shortly." },
-  intermission: { title: "Intermission", message: "We’ll be back after the break." },
+  "starting-soon": "Starting Soon",
+  intermission: "Intermission",
+  "intermission-1": "Stream 1 Intermission",
+  "intermission-2": "Stream 2 Intermission",
 } as const;
+const startingMessage = "The broadcast will begin shortly.";
 
 function sceneInfo(scene: string) {
   if (!Object.hasOwn(scenes, scene)) notFound();
@@ -19,16 +22,18 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ scene: string }> }): Promise<Metadata> {
-  return { title: `${sceneInfo((await params).scene).title} | Xenon Esports OBS` };
+  return { title: `${sceneInfo((await params).scene)} | Xenon Esports OBS` };
 }
 
 export default async function ScenePage({ params }: { params: Promise<{ scene: string }> }) {
   const { scene } = await params;
-  const info = sceneInfo(scene);
+  const title = sceneInfo(scene);
   if (scene === "intermission") return <StreamIntermission />;
-  return <main className="obs-overlay obs-overlay--slate" aria-label={info.title}>
-    <StreamSlate title={info.title} message={info.message} stacked>
-      <StreamCountdown kind="startingSoon" fallback={info.message} />
+  if (scene === "intermission-1") return <StreamIntermission stream="1" />;
+  if (scene === "intermission-2") return <StreamIntermission stream="2" />;
+  return <main className="obs-overlay obs-overlay--slate" aria-label={title}>
+    <StreamSlate title={title} message={startingMessage} stacked>
+      <StreamCountdown kind="startingSoon" fallback={startingMessage} />
     </StreamSlate>
   </main>;
 }

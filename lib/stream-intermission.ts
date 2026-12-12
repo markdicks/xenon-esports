@@ -1,5 +1,17 @@
 import type { Entrant, ResolvedMatch } from "@/lib/bracket-contract";
-import type { EventId } from "@/lib/community-contract";
+
+export const intermissionStreams = ["1", "2"] as const;
+export type IntermissionStream = (typeof intermissionStreams)[number];
+export type IntermissionAssignments = Record<IntermissionStream, string | null>;
+
+export function isIntermissionStream(value: string | null): value is IntermissionStream {
+  return value === "1" || value === "2";
+}
+
+export function canShowIntermissionMatch(match: ResolvedMatch): match is ResolvedMatch & { teamA: Entrant; teamB: Entrant } {
+  return match.needed && match.ready && !match.complete && !match.autoAdvance && !match.withdrawal
+    && match.teamA !== null && match.teamB !== null;
+}
 
 export type IntermissionMatchup = {
   label: string;
@@ -11,7 +23,6 @@ export type IntermissionMatchup = {
 };
 
 export type IntermissionDetails = {
-  eventId: EventId;
   title: string;
   rehearsal: boolean;
   matchup: IntermissionMatchup | null;

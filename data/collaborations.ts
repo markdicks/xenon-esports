@@ -11,7 +11,6 @@ export type Collaborator = {
   philosophy: string;
   artwork: string;
   artworkAlt: string;
-  streamArtwork?: string;
   logo: string;
   awareness?: { poster: string; posterAlt: string; headline: string; message: string };
   socials: { label: string; url: string }[];
@@ -30,7 +29,6 @@ export const collaborators: Collaborator[] = [
     philosophy: "An open, community-first organisation that accommodates different ranks, games, organisations and playstyles.",
     artwork: "/collaborations/ppp/xenon-ppp-banner.png",
     artworkAlt: "Crowned XP collaboration mark, Powerpuff Potatoes tournament logo and Xenon XE logo on violet and rose artwork with black ink drips",
-    streamArtwork: "/collaborations/ppp/xenon-ppp-collaboration.webp",
     logo: "/collaborations/ppp/xp-collaboration-logo.png",
     awareness: { poster: "/collaborations/ppp/gbv-awareness-poster.png", posterAlt: "PPP's purple anti-femicide awareness poster with handprints, the PPP logo and the message: Where community comes first, safety must come first too. We stand against femicide and violence against women.",
       headline: "Where community comes first, safety must come first too.", message: "PPP stands against gender-based violence and femicide, and stands in solidarity with the Enough Is Enough movement. Respect, dignity and safety belong in every gaming community." },

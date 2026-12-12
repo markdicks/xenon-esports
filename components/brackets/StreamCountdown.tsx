@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { TournamentCountdowns } from "@/lib/tournament-schedule";
-import type { IntermissionDetails } from "@/lib/stream-intermission";
+import type { IntermissionDetails, IntermissionStream } from "@/lib/stream-intermission";
 
 type CountdownClock = { target: TournamentCountdowns[keyof TournamentCountdowns]; offset: number; details?: IntermissionDetails };
 
@@ -12,13 +12,18 @@ export function formatCountdown(seconds: number) {
   return parts.map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-export function useStreamCountdown(kind: keyof TournamentCountdowns) {
+export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: IntermissionStream) {
   const [clock, setClock] = useState<CountdownClock | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
     const tournament = new URLSearchParams(location.search).get("tournament");
     if (!tournament || !/^[a-f0-9]{24}$/.test(tournament)) return;
+    const query = new URLSearchParams();
+    if (kind === "intermission") query.set("view", "intermission");
+    if (stream) query.set("stream", stream);
+    const search = query.toString();
+    const endpoint = `/api/brackets/${tournament}/countdowns${search ? `?${search}` : ""}`;
 
     let stopped = false;
     let request: AbortController | null = null;
@@ -29,7 +34,6 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns) {
       const deadline = window.setTimeout(() => controller.abort(), 4500);
       const sentAt = Date.now();
       try {
-        const endpoint = `/api/brackets/${tournament}/countdowns${kind === "intermission" ? "?view=intermission" : ""}`;
         const response = await fetch(endpoint, {
           cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
         });
@@ -66,7 +70,7 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns) {
       window.clearInterval(tick);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [kind]);
+  }, [kind, stream]);
 
   const seconds = clock?.target && now !== null ? Math.max(0, Math.ceil((Date.parse(clock.target.startsAt) - now - clock.offset) / 1000)) : null;
   return { seconds, target: clock?.target, details: clock?.details };

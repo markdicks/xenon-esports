@@ -3,11 +3,11 @@ import { join } from "node:path";
 import type { RowDataPacket } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
 import { bracketStateSchema, resolveBracket, type BracketState, type ResolvedMatch } from "@/lib/bracket-contract";
-import { eventIdSchema, valorantEventId } from "@/lib/community-contract";
+import { valorantEventId } from "@/lib/community-contract";
 import { publicCommunityEvent } from "@/lib/community-events";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
-import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
-import { streamTeam, type IntermissionDetails } from "@/lib/stream-intermission";
+import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, upcomingTournamentSlots, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
+import { canShowIntermissionMatch, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionStream } from "@/lib/stream-intermission";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
@@ -15,6 +15,7 @@ export type TournamentSettings = {
   schedule?: TournamentScheduleConfig;
   matchStarts?: Record<string, string>;
   broadcastStart?: string;
+  intermissionMatches?: IntermissionAssignments;
 };
 
 let initialization: Promise<void> | undefined;
@@ -47,8 +48,23 @@ export function countdownTargets(state: BracketState, settings: TournamentSettin
   return tournamentCountdowns(schedule, settings.broadcastStart ?? null, started, now);
 }
 
-export async function publicTournamentCountdowns(id: string, includeIntermission = false) {
-  const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT b.state, a.settings, b.event_id FROM event_brackets b
+function intermissionMatchForStream(settings: TournamentSettings, matches: ResolvedMatch[], schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream, now: number) {
+  const assigned = settings.intermissionMatches?.[stream];
+  const available = new Map(matches.filter(canShowIntermissionMatch).map((match) => [match.id, match]));
+  if (assigned) return available.get(assigned);
+
+  const other = settings.intermissionMatches?.[stream === "1" ? "2" : "1"];
+  const candidates = upcomingTournamentSlots(schedule, now)
+    .filter((slot) => slot.lane === Number(stream) && slot.matchId !== other)
+    .map((slot) => available.get(slot.matchId)).filter((match) => match !== undefined);
+  return candidates.find((match) => {
+    const session = settings.matches[match.id];
+    return session?.started && !session.canceled && sameVetoTeams(session, match);
+  }) ?? candidates[0];
+}
+
+export async function publicTournamentCountdowns(id: string, includeIntermission = false, stream?: IntermissionStream) {
+  const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT b.state, a.settings FROM event_brackets b
     JOIN event_tournament_admin a ON a.bracket_id = b.id WHERE b.id = ? AND b.published = 1 LIMIT 1`, [id]);
   if (!rows[0]) return null;
   const state = bracketStateSchema.parse(typeof rows[0].state === "string" ? JSON.parse(rows[0].state) : rows[0].state);
@@ -60,15 +76,15 @@ export async function publicTournamentCountdowns(id: string, includeIntermission
   const countdowns = countdownTargets(state, settings, schedule, serverTime);
   if (!includeIntermission) return { ...countdowns, serverTime };
 
-  const focused = focusedMatch(settings, matches);
-  const match = focused?.match ?? matches.find((entry) => entry.id === countdowns.intermission?.matchId);
+  const match = stream ? intermissionMatchForStream(settings, matches, schedule, stream, serverTime)
+    : focusedMatch(settings, matches)?.match ?? matches.find((entry) => entry.id === countdowns.intermission?.matchId);
   const session = match && settings.matches[match.id];
   const active = match && session && !session.canceled && sameVetoTeams(session, match) ? session : null;
   const betweenMaps = Boolean(active?.started);
   const mapIndex = active?.mapScores?.length ?? 0;
   const mapName = active ? vetoMaps(active)[mapIndex] : undefined;
   const details: IntermissionDetails = {
-    eventId: eventIdSchema.parse(rows[0].event_id), title: state.name, rehearsal: settings.rehearsal,
+    title: state.name, rehearsal: settings.rehearsal,
     matchup: match ? {
       label: match.label, bestOf: match.bestOf, status: betweenMaps ? "between-maps" : "next",
       map: mapName ? { number: mapIndex + 1, name: mapName } : null, score: match.score,
