@@ -83,16 +83,19 @@ test("editable start times are scoped to the tournament and public countdowns on
   const { service, storage, settings } = environment();
   const { id } = await service.createRehearsal(owner, randomUUID(), "OBS countdown rehearsal");
   await service.editTournament(owner, id, { action: "roles", roleIds: operator.roleIds });
+  const original = await service.tournamentDetail(operator, id);
+  await service.editTournament(operator, id, { action: "convert-double", revision: original.revision });
   const before = await service.tournamentDetail(operator, id);
-  const matchId = before.schedule.saturday[0].matchId;
-  const startsAt = new Date(Date.parse(before.schedule.saturday[0].start) + 15 * 60 * 1000).toISOString();
+  const matchId = "l1m1";
+  assert.ok(before.schedule.friday.some((row) => row.matchId === matchId));
+  const startsAt = "2026-12-12T13:00:00.000Z";
   const matchStart = { action: "match-start", matchId, revision: before.revision, startsAt };
   await assert.rejects(service.editTournament(keepOut, id, matchStart), { status: 404 });
   await assert.rejects(service.editTournament(operator, id, { ...matchStart, revision: randomUUID() }), { status: 409 });
   await assert.rejects(service.editTournament(operator, id, { ...matchStart, startsAt: "2026-12-13T15:00:00.000Z" }), { status: 400 });
   await service.editTournament(operator, id, matchStart);
   const revised = await service.tournamentDetail(operator, id);
-  assert.equal(revised.schedule.saturday.find((row) => row.matchId === matchId).requestedStart, startsAt);
+  assert.equal(revised.schedule.saturday.find((row) => row.matchId === matchId).start, startsAt);
   await service.editTournament(operator, id, { action: "broadcast-start", revision: revised.revision, startsAt });
   const timing = await storage.publicTournamentCountdowns(id);
   assert.deepEqual(Object.keys(timing).sort(), ["intermission", "serverTime", "startingSoon"]);
@@ -101,8 +104,38 @@ test("editable start times are scoped to the tournament and public countdowns on
   const latest = await service.tournamentDetail(operator, id);
   await service.editTournament(operator, id, { ...matchStart, revision: latest.revision, startsAt: null });
   assert.equal(settings.get(id).matchStarts[matchId], undefined);
+  assert.ok((await service.tournamentDetail(operator, id)).schedule.friday.some((row) => row.matchId === matchId));
   await service.editTournament(operator, id, { action: "sharing", enabled: false });
   assert.equal(await storage.publicTournamentCountdowns(id), null);
+});
+
+test("captain schedule notices use the effective time and revision without taking over OBS", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "test-schedule-notice-secret";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const { service, liveId, audit } = environment();
+  const { id } = await service.adoptTournament(owner, liveId);
+  const before = await service.tournamentDetail(owner, id);
+  const match = before.matches[0];
+  const matchId = match.id;
+  await service.editTournament(owner, id, { action: "captain", team: match.teamA.name, captainId: operator.actorId });
+  await service.editTournament(owner, id, { action: "captain", team: match.teamB.name, captainId: "555555555555555555" });
+  const ready = await service.tournamentDetail(owner, id);
+  const startsAt = "2026-12-12T13:00:00.000Z";
+  await service.editTournament(owner, id, { action: "match-start", matchId, revision: ready.revision, startsAt });
+  await assert.rejects(service.editTournament(owner, id, { action: "prepare-notice", matchId, revision: ready.revision }), /Refresh the schedule/);
+  const saved = await service.tournamentDetail(owner, id);
+  const notices = await service.editTournament(owner, id, { action: "prepare-notice", matchId, revision: saved.revision });
+  assert.equal(notices.startsAt, startsAt);
+  assert.equal(notices.deliveries.length, 2);
+  for (const side of [0, 1]) {
+    await service.editTournament(owner, id, { action: "delivery", matchId, side, generation: notices.generation, scheduledNotice: true });
+  }
+  const updated = await service.tournamentDetail(owner, id);
+  assert.ok(!updated.focus);
+  assert.deepEqual(updated.sessions.find((session) => session.id === matchId).delivered, [true, true]);
+  const entry = audit.find((item) => item.operation === "tournament_prepare-notice");
+  assert.deepEqual(entry.new_state, { matchId, startsAt });
 });
 
 test("private rehearsal copies bracket layout, scopes access, runs both captains, and returns OBS to the bracket with the map result", async (t) => {

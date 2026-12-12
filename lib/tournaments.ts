@@ -7,7 +7,7 @@ import { communityError as fail } from "@/lib/community-security";
 import { valorantEventId } from "@/lib/community-contract";
 import { countdownTargets, ensureTournamentStorage, sameVetoTeams, tournamentScheduleConfig, tournamentSettings, type TournamentSettings } from "@/lib/tournament-storage";
 import { applyVetoAction, availableVetoMaps, competitiveMaps, vetoMaps, vetoPhase, vetoSummary, type CaptainPanel, type VetoAction, type VetoMatch } from "@/lib/tournament-veto";
-import { buildTournamentSchedule, isStartInScheduleWindow, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
+import { buildTournamentSchedule, scheduleDayForStart, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
 
 export type TournamentActor = { guildId: string; actorId: string; actorName: string; owner: boolean; communityManager: boolean; roleIds: string[] };
 type BracketRow = RowDataPacket & { id: string; guild_id: string; event_id: string; revision: string; state: unknown; published: number };
@@ -15,7 +15,8 @@ type Edit = { action: "roles"; roleIds: string[] } | { action: "captain"; team: 
   | { action: "entrants"; revision: string; entrants: string[] } | { action: "sharing"; enabled: boolean }
   | { action: "convert-double"; revision: string }
   | { action: "prepare" | "begin" | "focus" | "cancel"; matchId: string }
-  | { action: "delivery"; matchId: string; generation: string; side: 0 | 1 }
+  | { action: "prepare-notice"; matchId: string; revision: string }
+  | { action: "delivery"; matchId: string; generation: string; side: 0 | 1; scheduledNotice?: boolean }
   | { action: "lobby"; matchId: string; code: string } | { action: "score"; matchId: string; revision: string; score: SeriesScore; confirmReset: boolean }
   | { action: "map-result"; matchId: string; revision: string; game: number; score: { a: number; b: number }; confirmReset?: boolean }
   | { action: "walkover"; matchId: string; revision: string; winner: "a" | "b" | null; reason: string; confirmReset: boolean }
@@ -241,8 +242,9 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
     const settings = await settingsFor(c, id, true);
     if (!visible(actor, settings)) fail("Tournament unavailable.", 404);
     let state = decodeBracket(row.state);
-    if (["prepare", "begin", "score", "map-result", "walkover"].includes(edit.action)) lockCheckInSeeds(state);
+    if (["prepare", "prepare-notice", "begin", "score", "map-result", "walkover"].includes(edit.action)) lockCheckInSeeds(state);
     let deliveries;
+    let scheduledStart: string | undefined;
     let detail: Record<string, unknown> = {};
     if (edit.action === "roles") {
       if (!mayManageRoles(actor, settings)) fail("Only the owner or an assigned Community Manager can manage tournament access.", 403);
@@ -268,9 +270,9 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
         if (!match || match.complete || state.scores[match.id] || (session?.started && !session.canceled)) fail("Choose a match that has not started.");
         const config = await tournamentScheduleConfig(settings);
         const schedule = buildTournamentSchedule(state, config, undefined, settings.matchStarts);
-        const day = [...schedule.friday, ...schedule.overflow].some((item) => item.matchId === match.id) ? "friday"
-          : [...schedule.saturday, ...schedule.saturdayOverflow].some((item) => item.matchId === match.id) ? "saturday" : null;
-        if (edit.startsAt && (!day || !isStartInScheduleWindow(edit.startsAt, day, config))) fail("Choose a start time within this match’s scheduled day and kickoff window.", 400);
+        const slots = [...schedule.friday, ...schedule.saturday, ...schedule.overflow, ...schedule.saturdayOverflow];
+        if (edit.startsAt && !slots.some((item) => item.matchId === match.id)) fail("This match does not have a schedule slot.");
+        if (edit.startsAt && !scheduleDayForStart(edit.startsAt, config)) fail("Choose a time on the tournament Friday or Saturday, before that day’s cutoff.", 400);
         settings.matchStarts ??= {};
         detail = { matchId: match.id, previousStart: settings.matchStarts[match.id] ?? null, startsAt: edit.startsAt };
         if (edit.startsAt) settings.matchStarts[match.id] = edit.startsAt;
@@ -340,9 +342,23 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
         settings.previous = match.id;
         if (settings.focus === match.id) delete settings.focus;
         detail = { ...detail, previousScore: match.score, score, cleared: result.cleared };
-      } else if (edit.action === "prepare") {
+      } else if (edit.action === "prepare" || edit.action === "prepare-notice") {
+        if (edit.action === "prepare-notice") {
+          if (row.revision !== edit.revision) fail("The tournament changed. Refresh the schedule before messaging captains.");
+          const current = settings.matches[match.id];
+          if (current?.started && !current.canceled) fail("This match has already started.");
+          const config = await tournamentScheduleConfig(settings);
+          const schedule = buildTournamentSchedule(state, config, undefined, settings.matchStarts);
+          const slot = [...schedule.friday, ...schedule.saturday].find((entry) => entry.matchId === match.id && entry.status === "ready");
+          if (!slot) fail("Save a scheduled start time before messaging captains.");
+          scheduledStart = slot.start;
+          detail = { ...detail, startsAt: scheduledStart };
+        }
         const session = startVeto(id, settings, match, actor);
-        if (settings.rehearsal) { session.sides.forEach((side) => { side.delivered = true; }); settings.focus ??= session.id; }
+        if (settings.rehearsal) {
+          session.sides.forEach((side) => { side.delivered = true; });
+          if (edit.action === "prepare") settings.focus ??= session.id;
+        }
         deliveries = ([0, 1] as const).map((side) => ({ side, captain: session.sides[side].captain, name: session.sides[side].name,
           delivered: Boolean(session.sides[side].delivered), token: signLink(id, session, side) }));
       } else {
@@ -352,7 +368,7 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
           case "delivery":
             if (session.generation !== edit.generation || settings.rehearsal) fail("That captain link was replaced.");
             session.sides[edit.side].delivered = true;
-            if (session.sides.every((side) => side.delivered)) settings.focus ??= session.id;
+            if (!edit.scheduledNotice && session.sides.every((side) => side.delivered)) settings.focus ??= session.id;
             detail = { ...detail, team: session.sides[edit.side].name }; break;
           case "lobby":
             if (settings.rehearsal && edit.code && !/^TEST[-A-Z0-9]*$/i.test(edit.code)) fail("Use a dummy lobby code starting with TEST in a rehearsal.", 400);
@@ -372,8 +388,9 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
     }
     await save(c, row, actor, state, settings);
     await auditBracket(c, id, actor, `tournament_${edit.action}`, null, detail);
-    const prepared = edit.action === "prepare" ? settings.matches[edit.matchId] : undefined;
-    return { success: true, rehearsal: settings.rehearsal, ...(prepared ? { generation: prepared.generation, matchLabel: prepared.label, name: state.name, deliveries } : {}) };
+    const prepared = edit.action === "prepare" || edit.action === "prepare-notice" ? settings.matches[edit.matchId] : undefined;
+    return { success: true, rehearsal: settings.rehearsal, ...(prepared ? { generation: prepared.generation, matchLabel: prepared.label, name: state.name, deliveries } : {}),
+      ...(scheduledStart ? { startsAt: scheduledStart } : {}) };
   });
 }
 

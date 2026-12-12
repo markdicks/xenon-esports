@@ -124,3 +124,29 @@ test("countdowns skip old days and move from the next match when it begins", () 
   assert.equal(targets.intermission.startsAt, second.start);
   assert.equal(tournamentCountdowns(schedule, null, new Set(schedule.saturday.map((slot) => slot.matchId)), now).intermission, null);
 });
+
+test("Friday lower rounds can move to Saturday at 15:00 without dropping feeder or lane constraints", () => {
+  let state = fixture(8, "double");
+  for (const matchId of ["u1m1", "u1m2", "u1m3", "u1m4", "u2m1", "u2m2"]) {
+    state = applyBracketScore(state, matchId, { a: 1, b: 0 }).state;
+  }
+  const config = { ...base, adminA, adminB, saturdayAdmin: adminB };
+  assert.deepEqual(buildTournamentSchedule(state, config).friday.filter((row) => row.matchId.startsWith("l1")).map((row) => row.matchId), ["l1m1", "l1m2"]);
+
+  const startsAt = "2026-12-12T13:00:00.000Z";
+  const schedule = buildTournamentSchedule(state, config, undefined, { l1m1: startsAt, l1m2: startsAt });
+  const saturday = new Map([...schedule.saturday, ...schedule.saturdayOverflow].map((row) => [row.matchId, row]));
+  assert.equal(schedule.friday.some((row) => row.matchId.startsWith("l")), false);
+  assert.equal(saturday.get("l1m1").start, startsAt);
+  assert.equal(saturday.get("l1m2").start, startsAt);
+  assert.notEqual(saturday.get("l1m1").lane, saturday.get("l1m2").lane);
+  assert.notEqual(saturday.get("l1m1").admin.id, saturday.get("l1m2").admin.id);
+  assert.ok(saturday.get("l2m1").start >= saturday.get("l1m1").end);
+  assert.ok(saturday.get("l2m2").start >= saturday.get("l1m2").end);
+  assert.ok(saturday.get("l3m1").start >= saturday.get("l2m1").end);
+  assert.ok(saturday.get("l3m1").start >= saturday.get("l2m2").end);
+  assert.equal(saturday.get("u3m1").mainLobby, true);
+  assert.ok(saturday.get("l4m1").start >= saturday.get("u3m1").end);
+  assert.ok(saturday.get("l4m1").start >= saturday.get("l3m1").end);
+  assert.equal(tournamentCountdowns(schedule, null, new Set(), Date.parse("2026-12-12T12:55:00.000Z")).intermission.startsAt, startsAt);
+});

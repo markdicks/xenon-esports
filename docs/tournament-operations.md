@@ -61,7 +61,9 @@ Open a tournament under **Community events → Tournament Admin**. **Flex schedu
 
 Under **Schedule settings and match admins**, set Friday and Saturday kickoffs, the Friday cutoff, the number of Friday lanes, and estimated BO1, BO3 and BO5 slot lengths. Assign each lane using the match admin’s Discord user ID. A lane assignment does not grant tournament access. The default 50-, 140-, and 230-minute slots include veto and turnaround. Set an earliest final time if you need to hold the final for the stream schedule.
 
-Use **Edit start time** on a match in **Schedule** to set its earliest start in SAST. The schedule updates around feeders and available lanes, and the Intermission overlay follows the resulting time. Choose **Use automatic time** to remove the override.
+Use **Edit start time** on a match in **Schedule** to pick either tournament date in SAST, including a start before the default kickoff. Dependent rounds follow their feeders, and independent qualifying matches can use both configured lanes on either day. Intermission follows the resulting schedule. Choose **Use automatic time** to remove the override.
+
+Once both teams are confirmed, use **Message captains** beside the match to DM the scheduled start, the 15-minute availability deadline, the 10-minute lobby deadline and the 5-minute veto deadline. Each DM includes the captain’s private veto link. If the start changes, use the same button to send the updated schedule.
 
 To correct results, choose the match under **Matches → Scores**. Edit a recorded game’s round score to recalculate the series and bracket. Use **Edit series score** to enter map wins directly. Confirm any correction that would clear saved maps or later bracket results.
 
