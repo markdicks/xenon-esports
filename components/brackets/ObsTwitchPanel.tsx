@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { emptyObsTwitchSettings, obsTwitchPlayerUrl, obsTwitchSettingsKey, readObsTwitchSettings, twitchChannel } from "@/lib/obs-twitch";
 import type { IntermissionStream } from "@/lib/stream-intermission";
 
@@ -24,28 +24,43 @@ function TwitchControls({ source, ongoingStream, roomForVideo }: TwitchPanelProp
   });
   const [draft, setDraft] = useState(settings);
   const [error, setError] = useState("");
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const channelInput = useRef<HTMLInputElement>(null);
+
+  const closeMenu = useCallback(() => {
+    setMenuOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }, []);
+
+  const toggleMenu = useCallback(() => {
+    if (menuOpen) { closeMenu(); return; }
+    setDraft(settings);
+    setError("");
+    setMenuOpen(true);
+  }, [closeMenu, menuOpen, settings]);
+
+  useEffect(() => {
+    if (menuOpen) channelInput.current?.focus({ preventScroll: true });
+  }, [menuOpen]);
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
-      const menu = dialog.current;
-      if (!menu || event.defaultPrevented) return;
-      if (event.key === "Escape" && menu.open) {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape" && menuOpen) {
         event.preventDefault();
-        menu.close();
+        closeMenu();
         return;
       }
-      if (event.key.toLowerCase() !== "m" || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+      const isMenuKey = event.code === "KeyM" || event.key.toLowerCase() === "m";
+      if (!isMenuKey || event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input:not([type=checkbox]), textarea, select"))) return;
       event.preventDefault();
-      if (menu.open) { menu.close(); return; }
-      setDraft(settings);
-      setError("");
-      menu.show();
+      toggleMenu();
     }
-    window.addEventListener("keydown", keydown);
-    return () => window.removeEventListener("keydown", keydown);
-  }, [settings]);
+    window.addEventListener("keydown", keydown, true);
+    return () => window.removeEventListener("keydown", keydown, true);
+  }, [closeMenu, menuOpen, toggleMenu]);
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,7 +73,7 @@ function TwitchControls({ source, ongoingStream, roomForVideo }: TwitchPanelProp
     setSettings(next);
     try { window.localStorage.setItem(key, JSON.stringify(next)); }
     catch { /* The current OBS session can still use the selection. */ }
-    dialog.current?.close();
+    closeMenu();
   }
 
   return <>
@@ -67,11 +82,13 @@ function TwitchControls({ source, ongoingStream, roomForVideo }: TwitchPanelProp
       <iframe title={`Stream ${ongoingStream} Twitch player for ${settings.channel}`} src={obsTwitchPlayerUrl(settings.channel, location.hostname)}
         referrerPolicy="origin" allow="autoplay; fullscreen" allowFullScreen />
     </figure> : null}
-    <dialog ref={dialog} className="obs-lineup-menu" aria-labelledby="obs-lineup-menu-title">
+    <button type="button" ref={trigger} className="obs-lineup-menu-trigger" aria-controls="obs-lineup-menu"
+      aria-expanded={menuOpen} aria-keyshortcuts="M" onClick={toggleMenu}>Twitch settings <kbd aria-hidden="true">M</kbd></button>
+    <dialog id="obs-lineup-menu" open={menuOpen} className="obs-lineup-menu" aria-labelledby="obs-lineup-menu-title">
       <form onSubmit={save}>
         <h2 id="obs-lineup-menu-title">Twitch video</h2>
         <label className="obs-lineup-channel">Twitch channel for Stream {ongoingStream}
-          <input name="channel" value={draft.channel} onChange={(event) => setDraft({ ...draft, channel: event.target.value })}
+          <input ref={channelInput} name="channel" value={draft.channel} onChange={(event) => setDraft({ ...draft, channel: event.target.value })}
             aria-invalid={Boolean(error)} autoComplete="off" spellCheck={false} maxLength={200} />
         </label>
         <label className="obs-lineup-toggle">
@@ -82,7 +99,7 @@ function TwitchControls({ source, ongoingStream, roomForVideo }: TwitchPanelProp
         {error ? <p role="alert">{error}</p> : null}
         <div className="obs-lineup-menu-actions">
           <button type="submit">Apply</button>
-          <button type="button" onClick={() => dialog.current?.close()}>Close</button>
+          <button type="button" onClick={closeMenu}>Close</button>
         </div>
       </form>
     </dialog>
