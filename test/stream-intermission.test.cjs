@@ -28,7 +28,7 @@ test("the OBS library exposes distinct, tournament-scoped sources for both strea
   }
 });
 
-test("ongoing and next shows the other stream’s score beside the next-match countdown", async (t) => {
+test("ongoing and next keeps the main match on its own stream and shows the other stream separately", async (t) => {
   const id = "0123456789abcdef01234567";
   const instant = Date.parse("2026-12-12T15:00:00Z");
   t.mock.method(Date, "now", () => instant);
@@ -54,12 +54,14 @@ test("ongoing and next shows the other stream’s score beside the next-match co
   const first = await read(1);
   const second = await read(2);
   assert.equal(first.serverTime, instant);
-  assert.deepEqual(first.details.matchup.teams.map((team) => team.name), ["Bravo", "Charlie"]);
-  assert.deepEqual(first.details.matchup.score, { a: 0, b: 0 });
-  assert.equal(first.details.matchup.status, "next");
-  assert.deepEqual(second.details.matchup.teams.map((team) => team.name), ["Alpha", "Delta"]);
-  assert.deepEqual(second.details.matchup.score, { a: 1, b: 0 });
-  assert.equal(second.details.matchup.status, "between-maps");
+  assert.deepEqual(first.details.matchup.teams.map((team) => team.name), ["Alpha", "Delta"]);
+  assert.deepEqual(first.details.matchup.score, { a: 1, b: 0 });
+  assert.equal(first.details.matchup.status, "between-maps");
+  assert.deepEqual(second.details.matchup.teams.map((team) => team.name), ["Bravo", "Charlie"]);
+  assert.deepEqual(second.details.matchup.score, { a: 0, b: 0 });
+  assert.equal(second.details.matchup.status, "next");
+  assert.deepEqual(first.details.lineup.other, second.details.matchup);
+  assert.deepEqual(second.details.lineup.other, first.details.matchup);
   assert.equal(first.intermission.matchId, "u2m1");
   assert.deepEqual(first.intermission, second.intermission);
   assert.equal(first.details.lineup.next.bestOf, 3);
@@ -72,8 +74,8 @@ test("ongoing and next shows the other stream’s score beside the next-match co
   assert.equal(Date.parse(adjusted.intermission.startsAt), Date.parse(settings.matchStarts.u2m1));
   assert.equal(adjusted.details.lineup.next.estimated, false);
   state.scores.u1m1 = { a: 2, b: 0 };
-  assert.equal((await read(2)).details.matchup, null);
-  assert.equal((await read(1)).details.matchup.teams[0].name, "Bravo");
+  assert.equal((await read(2)).details.lineup.other, null);
+  assert.equal((await read(1)).details.lineup.other.teams[0].name, "Bravo");
   state.scores.u1m2 = { a: 0, b: 2 };
   const seeded = await read(1);
   assert.equal(seeded.details.matchup, null);

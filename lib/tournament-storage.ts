@@ -95,9 +95,9 @@ function streamLineup(id: string, state: BracketState, settings: TournamentSetti
       ?? [...schedule.friday, ...schedule.saturday].filter((slot) => belongsToStream(slot, channel)).map((slot) => byId.get(slot.matchId))
         .find((match) => match && canShowIntermissionMatch(match) && (playing(match) || (settings.focus === match.id && activeSession(settings, match))));
   }
-  const current = currentFor(otherIntermissionStream(stream));
-  const localCurrent = currentFor(stream);
-  const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id && match.id !== localCurrent?.id
+  const current = currentFor(stream);
+  const other = currentFor(otherIntermissionStream(stream));
+  const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id && match.id !== other?.id
     && !match.complete && !match.autoAdvance && !match.withdrawal && !playing(match));
   const laneSlot = slots.find((slot) => belongsToStream(slot, stream) && canPreview(byId.get(slot.matchId)));
   const final = byId.get(schedule.finalMatchId);
@@ -108,11 +108,12 @@ function streamLineup(id: string, state: BracketState, settings: TournamentSetti
   const session = next && activeSession(settings, next);
   const startsAt = nextSlot?.start;
   const notified = session && startsAt && session.sides.every((side) => Date.parse(side.noticeStartsAt ?? "") === Date.parse(startsAt));
+  const summarize = (match: ResolvedMatch): IntermissionMatchup => ({ ...intermissionMatchup(id, match, activeSession(settings, match)),
+    status: playing(match) ? "between-maps" : "next", score: { a: match.score.a ?? 0, b: match.score.b ?? 0 } });
   const details: IntermissionDetails = {
     title: state.name, rehearsal: settings.rehearsal,
-    matchup: current ? { ...intermissionMatchup(id, current, activeSession(settings, current)),
-      status: playing(current) ? "between-maps" : "next", score: { a: current.score.a ?? 0, b: current.score.b ?? 0 } } : null,
-    lineup: { next: next ? { label: next.label, bestOf: next.bestOf,
+    matchup: current ? summarize(current) : null,
+    lineup: { other: other && other.id !== current?.id ? summarize(other) : null, next: next ? { label: next.label, bestOf: next.bestOf,
       teams: [next.teamA?.name ?? next.sourceA, next.teamB?.name ?? next.sourceB],
       estimated: !notified && (!nextSlot?.requestedStart || Date.parse(nextSlot.requestedStart) !== Date.parse(nextSlot.start)) } : null },
   };
