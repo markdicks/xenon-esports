@@ -17,10 +17,6 @@
 .obs-lineup-time { display: grid; justify-items: center; width: 100%; border-top: 1px solid #fff4; padding-top: .8em; gap: .3em; }
 .obs-lineup-time strong { color: #fff; line-height: 1; font-size: clamp(25px, 7.5vmin, 105px); font-weight: 950; font-variant-numeric: tabular-nums; }
 .obs-lineup-time time { color: #fff; font-weight: 800; }
-.obs-lineup-other { width: 100%; border-top: 1px solid #fff4; padding-top: .65em; }
-.obs-lineup-other > p { color: var(--obs-pack-accent); font-size: .76em; font-weight: 850; }
-.obs-lineup-other > div { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5em; }
-.obs-lineup-other .obs-pack-score { font-size: 1.15em; }
 
 @media (max-width: 660px) and (orientation: portrait) {
   .obs-lineup-panels { grid-template-columns: minmax(0, 1fr); }
