@@ -81,7 +81,9 @@ test("the Friday cutoff leaves overflow visible without adding rounds to Saturda
   assert.equal(tournamentScheduleSchema.safeParse({ ...base, fridayEnd: "2026-12-11T22:01:00.000Z" }).success, false);
   assert.equal(tournamentScheduleSchema.safeParse({ ...base, saturdayStart: "2026-12-13T14:00:00.000Z" }).success, false);
   const lateSaturday = buildTournamentSchedule(state, { ...base, saturdayStart: "2026-12-12T19:00:00.000Z" });
-  assert.deepEqual(lateSaturday.saturdayOverflow.map((row) => row.label), ["Final"]);
+  assert.equal(lateSaturday.saturday.at(-1).label, "Final");
+  assert.equal(lateSaturday.saturday.at(-1).end, "2026-12-12T23:00:00.000Z");
+  assert.deepEqual(lateSaturday.saturdayOverflow, []);
 });
 
 test("double elimination reserves a Saturday reset only while the lower side can still force it", () => {
@@ -90,12 +92,26 @@ test("double elimination reserves a Saturday reset only while the lower side can
   const before = buildTournamentSchedule(state, config);
   assert.deepEqual(before.saturday.map((row) => row.label), ["Upper final", "Lower final", "Grand final", "Grand-final reset"]);
   assert.equal(before.saturday.at(-1).status, "conditional");
-  assert.deepEqual(buildTournamentSchedule(state, base).saturdayOverflow.map((row) => row.matchId), ["gr"]);
+  assert.equal(buildTournamentSchedule(state, base).saturday.at(-1).matchId, "gr");
   const finished = ["u1m1", "u1m2", "l1m1", "u2m1", "l2m1", "gf"].reduce((bracket, id) => {
     const bestOf = resolveBracket(bracket).matches.find((item) => item.id === id).bestOf;
     return applyBracketScore(bracket, id, { a: Math.ceil(bestOf / 2), b: 0 }).state;
   }, state);
   assert.equal(buildTournamentSchedule(finished, config).saturday.some((row) => row.matchId === "gr"), false);
+});
+
+test("a Saturday Grand Final start is kept when the series and conditional reset run into Sunday SAST", () => {
+  const state = fixture(4, "double");
+  const startsAt = "2026-12-12T21:30:00.000Z";
+  const plan = buildTournamentSchedule(state, base, undefined, { gf: startsAt });
+  const final = plan.saturday.find((row) => row.matchId === plan.finalMatchId);
+  assert.equal(final.start, startsAt);
+  assert.equal(final.requestedStart, startsAt);
+  assert.equal(final.end, "2026-12-12T23:50:00.000Z");
+  const reset = plan.saturday.find((row) => row.matchId === "gr");
+  assert.equal(reset.start, final.end);
+  assert.equal(reset.status, "conditional");
+  assert.deepEqual(plan.saturdayOverflow, []);
 });
 
 test("a manual start can move a match earlier after a completed match frees the lane", () => {

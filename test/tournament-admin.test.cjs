@@ -504,6 +504,22 @@ test("ranked preferences respect bans, higher seed breaks ties, and a single no 
   assert.equal(veto.vetoAction.safeParse({ action: "agents", agents: ["Hush", "Hush"] }).success, false);
 });
 
+test("staff can set a Grand Final for late Saturday before the finalists are confirmed", async () => {
+  const { service, liveId } = environment();
+  const { id } = await service.createRehearsal(owner, randomUUID(), "Late final", liveId);
+  const initial = await service.tournamentDetail(owner, id);
+  await service.editTournament(owner, id, { action: "convert-double", revision: initial.revision });
+  const before = await service.tournamentDetail(owner, id);
+  const edit = { action: "match-start", matchId: "gf", revision: before.revision, startsAt: "2026-12-12T21:30:00.000Z" };
+  await assert.rejects(service.editTournament(owner, id, { ...edit, startsAt: "2026-12-12T22:30:00.000Z" }), { status: 400 });
+  await service.editTournament(owner, id, edit);
+  const after = await service.tournamentDetail(owner, id);
+  const final = after.schedule.saturday.find((row) => row.matchId === "gf");
+  assert.equal(final.status, "awaiting teams");
+  assert.equal(final.start, edit.startsAt);
+  assert.equal(final.end, "2026-12-12T23:50:00.000Z");
+});
+
 test("tournament staff save a scoped schedule, assign admins and record a walkover privately", async () => {
   const { service, storage, settings } = environment();
   const { id } = await service.createRehearsal(owner, randomUUID(), "Schedule rehearsal");

@@ -149,7 +149,10 @@ export function buildTournamentSchedule(state: BracketState, config: TournamentS
   const saturday = place(saturdayTasks, saturdayStart, saturdayLanes, new Map(),
     config.finalEarliest ? Date.parse(config.finalEarliest) : 0, title.id);
   const saturdayCutoff = sastMidnight(saturdayStart) + day;
-  const saturdaySlots = saturday.filter((entry) => entry.end <= saturdayCutoff);
+  const saturdayFinal = saturday.find(({ task, start }) => task.match.id === title.id && (start < saturdayCutoff
+    || (task.fixedStart !== null && task.fixedStart < saturdayCutoff)));
+  const fitsSaturday = (entry: Planned) => entry.end <= saturdayCutoff || Boolean(saturdayFinal && (entry === saturdayFinal || entry.task.match.reset));
+  const saturdaySlots = saturday.filter(fitsSaturday);
   const summarize = (entry: Planned, slots: Planned[]) => {
     const { match } = entry.task;
     const overlap = slots.some((other) => other.lane !== entry.lane && entry.start < other.end && other.start < entry.end);
@@ -164,10 +167,10 @@ export function buildTournamentSchedule(state: BracketState, config: TournamentS
   const saturdayPlan = saturdaySlots.map((entry) => summarize(entry, saturdaySlots));
   const labels = (entries: Planned[]) => entries.map((entry) => ({ matchId: entry.task.match.id, label: entry.task.label,
     start: iso(entry.start), requestedStart: entry.task.requestedStart }));
-  return { config, friday: fridayPlan, saturday: saturdayPlan, skipped,
+  return { config, finalMatchId: title.id, friday: fridayPlan, saturday: saturdayPlan, skipped,
     fridayAdminsNeeded: fridayPlan.some((row) => row.overlap) ? 2 : fridayPlan.length ? 1 : 0,
     assignmentsNeeded: [...fridayPlan, ...saturdayPlan].filter((row) => row.status !== "completed" && !row.admin).length,
-    overflow: labels(overflow), saturdayOverflow: labels(saturday.filter((entry) => entry.end > saturdayCutoff)),
+    overflow: labels(overflow), saturdayOverflow: labels(saturday.filter((entry) => !fitsSaturday(entry))),
     fridayEstimatedEnd: friday.length ? iso(Math.max(...friday.map((entry) => entry.end))) : null };
 }
 

@@ -97,9 +97,9 @@ function streamLineup(id: string, state: BracketState, settings: TournamentSetti
   const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id
     && !match.complete && !match.autoAdvance && !match.withdrawal && !playing(match));
   const laneSlot = lane.find((slot) => canPreview(byId.get(slot.matchId)));
-  const final = state.format === "single" ? matches.at(-1) : byId.get("gf");
+  const final = byId.get(schedule.finalMatchId);
   const next = laneSlot ? byId.get(laneSlot.matchId) : canPreview(final) ? final : undefined;
-  // Finals can start within the event day and still appear in overflow when there is insufficient time to finish.
+  // If feeders push kickoff past midnight the schedule may still have a projected start in overflow.
   const nextSlot = next && (laneSlot ?? slots.find((slot) => slot.matchId === next.id)
     ?? schedule.saturdayOverflow.find((slot) => slot.matchId === next.id));
   const session = next && activeSession(settings, next);

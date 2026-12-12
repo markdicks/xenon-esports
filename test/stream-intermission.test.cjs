@@ -66,7 +66,7 @@ test("ongoing and next shows both streams, an unresolved final and a staff-adjus
   assert.equal(first.details.lineup.next.estimated, true);
   assert.ok(Date.parse(first.intermission.startsAt) > instant);
 
-  settings.matchStarts.u2m1 = "2026-12-12T19:00:00Z";
+  settings.matchStarts.u2m1 = "2026-12-12T21:30:00Z";
   const adjusted = await read(2);
   assert.equal(Date.parse(adjusted.intermission.startsAt), Date.parse(settings.matchStarts.u2m1));
   assert.equal(adjusted.details.lineup.next.estimated, false);
