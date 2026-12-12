@@ -1,0 +1,24 @@
+.obs-pack-frame.obs-lineup { grid-template-rows: auto minmax(0, 1fr); place-content: stretch; gap: 2.5vmin; }
+.obs-lineup-top { display: flex; justify-content: space-between; align-items: center; gap: 1em; padding-bottom: .6em; border-bottom: 1px solid #fff4; }
+.obs-lineup-top p, .obs-lineup-top strong { font-size: clamp(11px, 2vmin, 24px); font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }
+.obs-lineup-top strong { flex: none; color: var(--obs-pack-accent); }
+.obs-lineup-panels { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); align-content: center; gap: 2.5vmin; min-width: 0; }
+.obs-lineup-panels section { display: grid; align-content: center; justify-items: center; min-width: 0; min-height: min(57vmin, 620px); padding: 2.6vmin; gap: .65em; border: 1px solid #fff4; border-top: 3px solid var(--obs-pack-accent); background: #151218ec; text-align: center; overflow-wrap: anywhere; }
+.obs-lineup-current h1, .obs-lineup-next h2 { color: var(--obs-pack-accent); font-weight: 900; font-size: clamp(12px, 2.15vmin, 27px); letter-spacing: .09em; text-transform: uppercase; }
+.obs-lineup-panels p { color: #e4dce5; }
+.obs-lineup-match { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: .5em; width: 100%; margin-block: .8em; }
+.obs-lineup-match .obs-pack-mark { width: min(90%, clamp(32px, 17vmin, 185px)); font-size: clamp(16px, 5vmin, 60px); }
+.obs-lineup-match .obs-pack-team > strong { font-size: clamp(12px, 2.9vmin, 38px); }
+.obs-lineup-score { display: grid; place-items: center; gap: .3em; }
+.obs-lineup-score > span:last-child { color: #ddd1df; font-size: .66em; text-transform: uppercase; }
+.obs-lineup-next h3 { color: #fff; font-size: clamp(25px, 6.3vmin, 90px); font-weight: 950; line-height: .95; letter-spacing: -.045em; text-wrap: balance; }
+.obs-lineup-next-teams { font-size: clamp(14px, 2.9vmin, 36px); font-weight: 800; text-wrap: balance; }
+.obs-lineup-next-teams span { color: var(--obs-pack-accent); }
+.obs-lineup-time { display: grid; justify-items: center; width: 100%; border-top: 1px solid #fff4; padding-top: .8em; gap: .3em; }
+.obs-lineup-time strong { color: #fff; line-height: 1; font-size: clamp(25px, 7.5vmin, 105px); font-weight: 950; font-variant-numeric: tabular-nums; }
+.obs-lineup-time time { color: #fff; font-weight: 800; }
+
+@media (max-width: 660px) and (orientation: portrait) {
+  .obs-lineup-panels { grid-template-columns: minmax(0, 1fr); }
+  .obs-lineup-panels section { min-height: 0; gap: .4em; }
+}

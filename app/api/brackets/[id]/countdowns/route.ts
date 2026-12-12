@@ -11,11 +11,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!id.success) return Response.json({ error: "Countdown unavailable." }, { status: 404, headers });
   const search = new URL(request.url).searchParams;
   const stream = search.get("stream");
-  const view = search.get("view");
-  const animated = view === "animated-intermission";
-  if (!isIntermissionStream(stream) && (stream !== null || animated)) return Response.json({ error: "Countdown unavailable." }, { status: 404, headers });
+  const requestedView = search.get("view");
+  const view = requestedView === "animated-intermission" || requestedView === "stream-lineup" || requestedView === "intermission" ? requestedView : undefined;
+  if (!isIntermissionStream(stream) && (stream !== null || (view && view !== "intermission"))) return Response.json({ error: "Countdown unavailable." }, { status: 404, headers });
   try {
-    const countdowns = await publicTournamentCountdowns(id.data, view === "intermission" || animated, stream ?? undefined, animated);
+    const countdowns = await publicTournamentCountdowns(id.data, Boolean(view), stream ?? undefined, view);
     if (!countdowns) return Response.json({ error: "Countdown unavailable." }, { status: 404, headers });
     return Response.json(countdowns, { headers });
   } catch {

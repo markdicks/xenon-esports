@@ -7,7 +7,7 @@ import { valorantEventId } from "@/lib/community-contract";
 import { publicCommunityEvent } from "@/lib/community-events";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
 import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, upcomingTournamentSlots, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
-import { canShowIntermissionMatch, intermissionBracket, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionMatchup, type IntermissionResult, type IntermissionStream } from "@/lib/stream-intermission";
+import { canShowIntermissionMatch, intermissionBracket, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionMatchup, type IntermissionResult, type IntermissionStream, type IntermissionView } from "@/lib/stream-intermission";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
@@ -82,7 +82,41 @@ function intermissionResultForStream(id: string, settings: TournamentSettings, m
     teams: [streamTeam(id, match.teamA, match.sourceA), streamTeam(id, match.teamB, match.sourceB)] };
 }
 
-export async function publicTournamentCountdowns(id: string, includeIntermission = false, stream?: IntermissionStream, animated = false) {
+function streamLineup(id: string, state: BracketState, settings: TournamentSettings, matches: ResolvedMatch[],
+  schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream, now: number) {
+  const other = settings.intermissionMatches?.[stream === "1" ? "2" : "1"];
+  const pinned = settings.intermissionMatches?.[stream];
+  const byId = new Map(matches.map((match) => [match.id, match]));
+  const belongsToStream = (slot: { lane: number; matchId: string }) => slot.lane === Number(stream) && slot.matchId !== other;
+  const slots = upcomingTournamentSlots(schedule, now).filter((slot) => slot.status !== "completed");
+  const lane = slots.filter(belongsToStream);
+  const playing = (match: ResolvedMatch) => Boolean(activeSession(settings, match)?.started || match.score.a !== null || match.score.b !== null);
+  const current = matches.find((match) => match.id === pinned && canShowIntermissionMatch(match))
+    ?? [...schedule.friday, ...schedule.saturday].filter(belongsToStream).map((slot) => byId.get(slot.matchId))
+      .find((match) => match && canShowIntermissionMatch(match) && (playing(match) || (settings.focus === match.id && activeSession(settings, match))));
+  const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id
+    && !match.complete && !match.autoAdvance && !match.withdrawal && !playing(match));
+  const laneSlot = lane.find((slot) => canPreview(byId.get(slot.matchId)));
+  const final = state.format === "single" ? matches.at(-1) : byId.get("gf");
+  const next = laneSlot ? byId.get(laneSlot.matchId) : canPreview(final) ? final : undefined;
+  // Finals can start within the event day and still appear in overflow when there is insufficient time to finish.
+  const nextSlot = next && (laneSlot ?? slots.find((slot) => slot.matchId === next.id)
+    ?? schedule.saturdayOverflow.find((slot) => slot.matchId === next.id));
+  const session = next && activeSession(settings, next);
+  const startsAt = nextSlot?.start;
+  const notified = session && startsAt && session.sides.every((side) => Date.parse(side.noticeStartsAt ?? "") === Date.parse(startsAt));
+  const details: IntermissionDetails = {
+    title: state.name, rehearsal: settings.rehearsal,
+    matchup: current ? { ...intermissionMatchup(id, current, activeSession(settings, current)),
+      status: playing(current) ? "between-maps" : "next", score: { a: current.score.a ?? 0, b: current.score.b ?? 0 } } : null,
+    lineup: { next: next ? { label: next.label, bestOf: next.bestOf,
+      teams: [next.teamA?.name ?? next.sourceA, next.teamB?.name ?? next.sourceB],
+      estimated: !notified && (!nextSlot?.requestedStart || Date.parse(nextSlot.requestedStart) !== Date.parse(nextSlot.start)) } : null },
+  };
+  return { details, intermission: next && startsAt ? { startsAt, label: next.label, matchId: next.id } : null };
+}
+
+export async function publicTournamentCountdowns(id: string, includeIntermission = false, stream?: IntermissionStream, view?: IntermissionView) {
   const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT b.state, a.settings FROM event_brackets b
     JOIN event_tournament_admin a ON a.bracket_id = b.id WHERE b.id = ? AND b.published = 1 LIMIT 1`, [id]);
   if (!rows[0]) return null;
@@ -94,7 +128,9 @@ export async function publicTournamentCountdowns(id: string, includeIntermission
   const serverTime = Date.now();
   const countdowns = countdownTargets(state, settings, schedule, serverTime);
   if (!includeIntermission) return { ...countdowns, serverTime };
+  if (stream && view === "stream-lineup") return { ...countdowns, serverTime, ...streamLineup(id, state, settings, matches, schedule, stream, serverTime) };
 
+  const animated = view === "animated-intermission";
   const candidates = stream ? intermissionCandidates(settings, matches, schedule, stream, serverTime) : null;
   const match = candidates ? candidates.selected
     : focusedMatch(settings, matches)?.match ?? matches.find((entry) => entry.id === countdowns.intermission?.matchId);

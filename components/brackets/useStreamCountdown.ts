@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { TournamentCountdowns } from "@/lib/tournament-schedule";
-import type { IntermissionDetails, IntermissionStream } from "@/lib/stream-intermission";
+import type { IntermissionDetails, IntermissionStream, IntermissionView } from "@/lib/stream-intermission";
 
 type CountdownClock = { target: TournamentCountdowns[keyof TournamentCountdowns]; offset: number; details?: IntermissionDetails };
 
@@ -12,7 +12,7 @@ export function formatCountdown(seconds: number) {
   return parts.map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: IntermissionStream, animated = false) {
+export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: IntermissionStream, view: IntermissionView = "intermission") {
   const [clock, setClock] = useState<CountdownClock | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
@@ -20,21 +20,22 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: In
     const tournament = new URLSearchParams(location.search).get("tournament");
     if (!tournament || !/^[a-f0-9]{24}$/.test(tournament)) return;
     const query = new URLSearchParams();
-    query.set("view", animated ? "animated-intermission" : "intermission");
+    query.set("view", view);
     if (stream) query.set("stream", stream);
     const search = query.toString();
     const endpoint = `/api/brackets/${tournament}/countdowns${search ? `?${search}` : ""}`;
 
     let stopped = false;
     let request: AbortController | null = null;
+    const background = view !== "intermission";
     async function refresh() {
-      if (stopped || (!animated && document.hidden) || request) return;
+      if (stopped || (!background && document.hidden) || request) return;
       const controller = new AbortController();
       request = controller;
       const deadline = window.setTimeout(() => controller.abort(), 4500);
       const sentAt = Date.now();
       try {
-        const response = await fetch(animated ? `${endpoint}&refresh=${sentAt}` : endpoint, {
+        const response = await fetch(background ? `${endpoint}&refresh=${sentAt}` : endpoint, {
           cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
         });
         if (stopped) return;
@@ -62,9 +63,9 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: In
 
     void refresh();
     const refreshTimer = window.setInterval(refresh, 5000);
-    const tick = animated ? undefined : window.setInterval(() => setNow(Date.now()), 250);
+    const tick = view === "animated-intermission" ? undefined : window.setInterval(() => setNow(Date.now()), 250);
     document.addEventListener("visibilitychange", refresh);
-    if (animated) {
+    if (background) {
       window.addEventListener("obsSourceActiveChanged", refresh);
       window.addEventListener("obsSourceVisibleChanged", refresh);
     }
@@ -74,13 +75,13 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: In
       window.clearInterval(refreshTimer);
       window.clearInterval(tick);
       document.removeEventListener("visibilitychange", refresh);
-      if (animated) {
+      if (background) {
         window.removeEventListener("obsSourceActiveChanged", refresh);
         window.removeEventListener("obsSourceVisibleChanged", refresh);
       }
     };
-  }, [kind, stream, animated]);
+  }, [kind, stream, view]);
 
   const seconds = clock?.target && now !== null ? Math.max(0, Math.ceil((Date.parse(clock.target.startsAt) - now - clock.offset) / 1000)) : null;
-  return { seconds, details: clock?.details };
+  return { seconds, startsAt: clock?.target?.startsAt, details: clock?.details };
 }

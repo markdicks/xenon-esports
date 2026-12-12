@@ -18,12 +18,66 @@ test("the OBS library exposes distinct, tournament-scoped sources for both strea
     assert.ok(urls.has(`/obs/${scene.slug}?tournament=${id}`));
   }
   assert.deepEqual(obsSceneGroups.slice(1).map((group) => group.scenes.map((scene) => scene.kind)), [
-    ["intro", "veto", "intermission", "animated-intermission", "result", "bar"], ["intro", "veto", "intermission", "animated-intermission", "result", "bar"],
+    ["intro", "veto", "intermission", "animated-intermission", "stream-lineup", "result", "bar"],
+    ["intro", "veto", "intermission", "animated-intermission", "stream-lineup", "result", "bar"],
   ]);
   for (const stream of ["1", "2"]) {
     assert.ok(urls.has(`/obs/intermission-${stream}?tournament=${id}`));
     assert.ok(urls.has(`/obs/animated-intermission-${stream}?tournament=${id}`));
+    assert.ok(urls.has(`/obs/stream-lineup-${stream}?tournament=${id}`));
   }
+});
+
+test("ongoing and next shows both streams, an unresolved final and a staff-adjusted countdown", async (t) => {
+  const id = "0123456789abcdef01234567";
+  const instant = Date.parse("2026-12-12T15:00:00Z");
+  t.mock.method(Date, "now", () => instant);
+  const state = { name: "Test finals", format: "single", entrants: ["Alpha", "Bravo", "Charlie", "Delta"],
+    roundBestOf: 3, finalBestOf: 3, scores: { u1m1: { a: 1, b: 0 } } };
+  const settings = { rehearsal: true, matches: {}, intermissionMatches: { "1": "u1m1", "2": "u1m2" }, matchStarts: {} };
+  let published = true;
+  const route = load("app/api/brackets/[id]/countdowns/route.ts", {
+    "@/lib/community-events": { publicCommunityEvent: async () => ({ settings: {} }) },
+    "@/lib/db": { getDbPool: () => ({ async execute(sql) {
+      assert.match(sql, /b\.published = 1/);
+      return [published ? [{ state, settings }] : []];
+    } }) },
+  });
+  const request = (stream) => route.GET(new Request(`https://xenon.test/api/brackets/${id}/countdowns?view=stream-lineup&stream=${stream}`),
+    { params: Promise.resolve({ id }) });
+  const read = async (stream) => {
+    const response = await request(stream);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return response.json();
+  };
+  const first = await read(1);
+  const second = await read(2);
+  assert.equal(first.serverTime, instant);
+  assert.deepEqual(first.details.matchup.teams.map((team) => team.name), ["Alpha", "Delta"]);
+  assert.deepEqual(first.details.matchup.score, { a: 1, b: 0 });
+  assert.equal(first.details.matchup.status, "between-maps");
+  assert.deepEqual(second.details.matchup.teams.map((team) => team.name), ["Bravo", "Charlie"]);
+  assert.equal(second.details.matchup.status, "next");
+  assert.equal(first.intermission.matchId, "u2m1");
+  assert.deepEqual(first.intermission, second.intermission);
+  assert.equal(first.details.lineup.next.bestOf, 3);
+  assert.ok(first.details.lineup.next.teams.every((team) => /Winner/i.test(team)));
+  assert.equal(first.details.lineup.next.estimated, true);
+  assert.ok(Date.parse(first.intermission.startsAt) > instant);
+
+  settings.matchStarts.u2m1 = "2026-12-12T19:00:00Z";
+  const adjusted = await read(2);
+  assert.equal(Date.parse(adjusted.intermission.startsAt), Date.parse(settings.matchStarts.u2m1));
+  assert.equal(adjusted.details.lineup.next.estimated, false);
+  state.scores.u1m1 = { a: 2, b: 0 };
+  state.scores.u1m2 = { a: 0, b: 2 };
+  const seeded = await read(1);
+  assert.equal(seeded.details.matchup, null);
+  assert.deepEqual(seeded.details.lineup.next.teams, ["Alpha", "Charlie"]);
+  assert.equal((await request(3)).status, 404);
+  published = false;
+  assert.equal((await request(1)).status, 404);
 });
 
 test("broadcast logos require an exact entrant on an enabled bracket and use a private-data-free WebP response", async () => {

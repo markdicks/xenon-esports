@@ -5,6 +5,7 @@ import type { VetoSummary } from "@/lib/tournament-veto";
 export const intermissionStreams = ["1", "2"] as const;
 export type IntermissionStream = (typeof intermissionStreams)[number];
 export type IntermissionAssignments = Record<IntermissionStream, string | null>;
+export type IntermissionView = "intermission" | "animated-intermission" | "stream-lineup";
 
 export function isIntermissionStream(value: string | null): value is IntermissionStream {
   return value === "1" || value === "2";
@@ -33,6 +34,7 @@ export type IntermissionDetails = {
   result?: IntermissionResult | null;
   veto?: VetoSummary | null;
   rotation?: { next: IntermissionMatchup | null; bracket: ReturnType<typeof intermissionBracket> };
+  lineup?: { next: { label: string; bestOf: number; teams: [string, string]; estimated: boolean } | null };
 };
 
 export function intermissionBracket(state: BracketState, matches: ResolvedMatch[], champion: Entrant | null) {

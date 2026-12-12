@@ -38,7 +38,7 @@ function BracketSlide({ page }: { page: BracketPage }) {
 }
 
 export function AnimatedIntermission({ stream }: { stream: IntermissionStream }) {
-  const { details } = useStreamCountdown("intermission", stream, true);
+  const { details } = useStreamCountdown("intermission", stream, "animated-intermission");
   const [step, setStep] = useState(0);
   const bracket = details?.rotation?.bracket;
   const current = details?.matchup?.status === "between-maps" ? details.matchup : null;
