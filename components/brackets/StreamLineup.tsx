@@ -1,6 +1,6 @@
 "use client";
 
-import type { IntermissionStream } from "@/lib/stream-intermission";
+import { otherIntermissionStream, type IntermissionStream } from "@/lib/stream-intermission";
 import { SeriesScore, Team } from "./ObsBroadcastScene";
 import { formatCountdown, useStreamCountdown } from "./useStreamCountdown";
 
@@ -15,7 +15,7 @@ export function StreamLineup({ stream }: { stream: IntermissionStream }) {
     <header className="obs-lineup-top"><p>{details?.title ?? "Xenon Esports"}</p><strong>{details?.rehearsal ? "Rehearsal · " : ""}Stream {stream}</strong></header>
     <div className="obs-lineup-panels">
       <section className="obs-lineup-current" aria-labelledby="lineup-current">
-        <h1 id="lineup-current">Ongoing game on Stream {stream}</h1>
+        <h1 id="lineup-current">Ongoing game on Stream {otherIntermissionStream(stream)}</h1>
         {current ? <>
           <p>{current.label} · Best of {current.bestOf}{current.map ? ` · Map ${current.map.number}: ${current.map.name}` : ""}</p>
           <div className="obs-lineup-match">

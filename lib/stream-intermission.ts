@@ -11,6 +11,10 @@ export function isIntermissionStream(value: string | null): value is Intermissio
   return value === "1" || value === "2";
 }
 
+export function otherIntermissionStream(stream: IntermissionStream): IntermissionStream {
+  return stream === "1" ? "2" : "1";
+}
+
 export function canShowIntermissionMatch(match: ResolvedMatch): match is ResolvedMatch & { teamA: Entrant; teamB: Entrant } {
   return match.needed && match.ready && !match.complete && !match.autoAdvance && !match.withdrawal
     && match.teamA !== null && match.teamB !== null;

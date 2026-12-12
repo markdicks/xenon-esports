@@ -7,7 +7,7 @@ import { valorantEventId } from "@/lib/community-contract";
 import { publicCommunityEvent } from "@/lib/community-events";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
 import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, upcomingTournamentSlots, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
-import { canShowIntermissionMatch, intermissionBracket, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionMatchup, type IntermissionResult, type IntermissionStream, type IntermissionView } from "@/lib/stream-intermission";
+import { canShowIntermissionMatch, intermissionBracket, otherIntermissionStream, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionMatchup, type IntermissionResult, type IntermissionStream, type IntermissionView } from "@/lib/stream-intermission";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
@@ -50,7 +50,7 @@ export function countdownTargets(state: BracketState, settings: TournamentSettin
 
 function intermissionCandidates(settings: TournamentSettings, matches: ResolvedMatch[], schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream, now: number) {
   const available = new Map(matches.filter(canShowIntermissionMatch).map((match) => [match.id, match]));
-  const other = settings.intermissionMatches?.[stream === "1" ? "2" : "1"];
+  const other = settings.intermissionMatches?.[otherIntermissionStream(stream)];
   const scheduled = upcomingTournamentSlots(schedule, now)
     .filter((slot) => slot.lane === Number(stream) && slot.matchId !== other)
     .map((slot) => available.get(slot.matchId)).filter((match) => match !== undefined);
@@ -84,19 +84,22 @@ function intermissionResultForStream(id: string, settings: TournamentSettings, m
 
 function streamLineup(id: string, state: BracketState, settings: TournamentSettings, matches: ResolvedMatch[],
   schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream, now: number) {
-  const other = settings.intermissionMatches?.[stream === "1" ? "2" : "1"];
-  const pinned = settings.intermissionMatches?.[stream];
   const byId = new Map(matches.map((match) => [match.id, match]));
-  const belongsToStream = (slot: { lane: number; matchId: string }) => slot.lane === Number(stream) && slot.matchId !== other;
+  const belongsToStream = (slot: { lane: number; matchId: string }, channel: IntermissionStream) => slot.lane === Number(channel)
+    && slot.matchId !== settings.intermissionMatches?.[otherIntermissionStream(channel)];
   const slots = upcomingTournamentSlots(schedule, now).filter((slot) => slot.status !== "completed");
-  const lane = slots.filter(belongsToStream);
   const playing = (match: ResolvedMatch) => Boolean(activeSession(settings, match)?.started || match.score.a !== null || match.score.b !== null);
-  const current = matches.find((match) => match.id === pinned && canShowIntermissionMatch(match))
-    ?? [...schedule.friday, ...schedule.saturday].filter(belongsToStream).map((slot) => byId.get(slot.matchId))
-      .find((match) => match && canShowIntermissionMatch(match) && (playing(match) || (settings.focus === match.id && activeSession(settings, match))));
-  const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id
+  function currentFor(channel: IntermissionStream) {
+    const pinned = settings.intermissionMatches?.[channel];
+    return matches.find((match) => match.id === pinned && canShowIntermissionMatch(match))
+      ?? [...schedule.friday, ...schedule.saturday].filter((slot) => belongsToStream(slot, channel)).map((slot) => byId.get(slot.matchId))
+        .find((match) => match && canShowIntermissionMatch(match) && (playing(match) || (settings.focus === match.id && activeSession(settings, match))));
+  }
+  const current = currentFor(otherIntermissionStream(stream));
+  const localCurrent = currentFor(stream);
+  const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id && match.id !== localCurrent?.id
     && !match.complete && !match.autoAdvance && !match.withdrawal && !playing(match));
-  const laneSlot = lane.find((slot) => canPreview(byId.get(slot.matchId)));
+  const laneSlot = slots.find((slot) => belongsToStream(slot, stream) && canPreview(byId.get(slot.matchId)));
   const final = byId.get(schedule.finalMatchId);
   const next = laneSlot ? byId.get(laneSlot.matchId) : canPreview(final) ? final : undefined;
   // If feeders push kickoff past midnight the schedule may still have a projected start in overflow.
