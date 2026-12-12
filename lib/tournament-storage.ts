@@ -95,7 +95,8 @@ function streamLineup(id: string, state: BracketState, settings: TournamentSetti
       ?? [...schedule.friday, ...schedule.saturday].filter((slot) => belongsToStream(slot, channel)).map((slot) => byId.get(slot.matchId))
         .find((match) => match && canShowIntermissionMatch(match) && (playing(match) || (settings.focus === match.id && activeSession(settings, match))));
   }
-  const current = currentFor(otherIntermissionStream(stream));
+  const ongoingStream = otherIntermissionStream(stream);
+  const current = currentFor(ongoingStream);
   const localCurrent = currentFor(stream);
   const canPreview = (match?: ResolvedMatch): match is ResolvedMatch => Boolean(match?.needed && match.id !== current?.id && match.id !== localCurrent?.id
     && !match.complete && !match.autoAdvance && !match.withdrawal && !playing(match));
@@ -112,7 +113,7 @@ function streamLineup(id: string, state: BracketState, settings: TournamentSetti
     title: state.name, rehearsal: settings.rehearsal,
     matchup: current ? { ...intermissionMatchup(id, current, activeSession(settings, current)),
       status: playing(current) ? "between-maps" : "next", score: { a: current.score.a ?? 0, b: current.score.b ?? 0 } } : null,
-    lineup: { next: next ? { label: next.label, bestOf: next.bestOf,
+    lineup: { ongoingStream, next: next ? { label: next.label, bestOf: next.bestOf,
       teams: [next.teamA?.name ?? next.sourceA, next.teamB?.name ?? next.sourceB],
       estimated: !notified && (!nextSlot?.requestedStart || Date.parse(nextSlot.requestedStart) !== Date.parse(nextSlot.start)) } : null },
   };

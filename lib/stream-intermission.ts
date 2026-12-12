@@ -38,7 +38,7 @@ export type IntermissionDetails = {
   result?: IntermissionResult | null;
   veto?: VetoSummary | null;
   rotation?: { next: IntermissionMatchup | null; bracket: ReturnType<typeof intermissionBracket> };
-  lineup?: { next: { label: string; bestOf: number; teams: [string, string]; estimated: boolean } | null };
+  lineup?: { ongoingStream: IntermissionStream; next: { label: string; bestOf: number; teams: [string, string]; estimated: boolean } | null };
 };
 
 export function intermissionBracket(state: BracketState, matches: ResolvedMatch[], champion: Entrant | null) {

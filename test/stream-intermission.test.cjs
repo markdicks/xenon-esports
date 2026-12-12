@@ -54,6 +54,8 @@ test("ongoing and next shows the other stream’s score beside the next-match co
   const first = await read(1);
   const second = await read(2);
   assert.equal(first.serverTime, instant);
+  assert.equal(first.details.lineup.ongoingStream, "2");
+  assert.equal(second.details.lineup.ongoingStream, "1");
   assert.deepEqual(first.details.matchup.teams.map((team) => team.name), ["Bravo", "Charlie"]);
   assert.deepEqual(first.details.matchup.score, { a: 0, b: 0 });
   assert.equal(first.details.matchup.status, "next");
