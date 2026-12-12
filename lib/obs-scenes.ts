@@ -3,7 +3,7 @@ import { intermissionStreams, type IntermissionStream } from "@/lib/stream-inter
 export type ObsScene = {
   slug: string;
   label: string;
-  kind: "starting" | "slate" | "intro" | "intermission" | "result" | "bar" | "bracket";
+  kind: "starting" | "slate" | "intro" | "intermission" | "result" | "bar" | "bracket" | "bracket-overview";
   description: string;
   stream?: IntermissionStream;
 };
@@ -16,6 +16,7 @@ const shared: ObsScene[] = [
   { slug: "technical-pause", label: "Technical Pause", kind: "slate", description: "A holding screen for an interrupted broadcast." },
   { slug: "thanks-for-watching", label: "Thanks for Watching", kind: "slate", description: "Closing slate for the end of the stream." },
   { slug: "bracket", label: "Tournament Bracket", kind: "bracket", description: "Round-by-round view with live score updates." },
+  { slug: "bracket-overview", label: "Bracket Overview", kind: "bracket-overview", description: "All rounds and scores together on one screen." },
 ];
 
 const matchScenes: ObsScene[] = [
@@ -31,11 +32,12 @@ export const obsSceneGroups = [
 ];
 
 export const obsScenes: ObsScene[] = [
-  ...obsSceneGroups.flatMap((group) => group.scenes).filter((scene) => scene.kind !== "bracket"),
+  ...obsSceneGroups.flatMap((group) => group.scenes).filter((scene) => !scene.kind.startsWith("bracket")),
   { slug: "intermission", label: "Intermission", kind: "intermission", description: "The featured or next scheduled matchup." },
 ];
 
 export function obsSceneHref(scene: ObsScene, tournament: string | null) {
+  if (scene.kind === "bracket-overview") return `/obs/brackets/${tournament ?? "preview"}?view=overview`;
   if (scene.kind === "bracket") return `/obs/brackets/${tournament ?? "preview"}`;
   return `/obs/${scene.slug}${tournament ? `?tournament=${tournament}` : ""}`;
 }

@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load-typescript.cjs");
-const { broadcastPages } = load("lib/bracket-broadcast.ts");
+const { broadcastPages, broadcastRounds } = load("lib/bracket-broadcast.ts");
 const { resolveBracket, applyBracketScore } = load("lib/bracket-contract.ts");
 
 test("broadcast pages keep round order, fit long rounds and use corrected progression", () => {
@@ -27,4 +27,19 @@ test("the unused grand-final reset stays off the broadcast", () => {
   const { matches } = resolveBracket(state);
   assert.ok(matches.some((match) => match.id === "gr" && !match.needed));
   assert.ok(!broadcastPages(matches, state.format).flatMap((page) => page.matches).some((match) => match.id === "gr"));
+});
+
+test("the full overview preserves every active match in a large double-elimination bracket", () => {
+  const state = { name: "Overview", format: "double", roundBestOf: 1, finalBestOf: 3, scores: {},
+    entrants: Array.from({ length: 32 }, (_, index) => `Team ${index + 1}`) };
+  const { matches } = resolveBracket(state);
+  const rounds = broadcastRounds(matches, state.format);
+  assert.deepEqual(rounds.flatMap((round) => round.matches.map((match) => match.id)), matches.filter((match) => match.needed).map((match) => match.id));
+  assert.equal(rounds[0].matches.length, 16);
+  assert.equal(rounds.findLast((round) => round.lane === "upper").title, "Upper final");
+  assert.equal(rounds.at(-1).title, "Grand final");
+
+  const final = matches.find((match) => match.id === "gr");
+  const reset = broadcastRounds(matches.map((match) => match === final ? { ...match, needed: true } : match), state.format);
+  assert.equal(reset.at(-1).title, "Grand-final reset");
 });

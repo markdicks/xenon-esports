@@ -34,3 +34,37 @@
   .obs-match { gap: .13em; padding: .32em .5em; }
   .obs-entrants { margin: 0; }
 }
+
+.obs-overview { --obs-inset: clamp(10px, 3.6vmin, 48px); }
+.obs-overview-board {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(7px, 1.5vmin, 20px);
+  min-width: 0;
+  min-height: 0;
+}
+.obs-overview-header { display: flex; min-width: 0; justify-content: space-between; align-items: end; gap: 1em; padding-bottom: .45em; border-bottom: 2px solid var(--obs-pack-accent); }
+.obs-overview-header h1 { color: #fff; font-size: clamp(17px, 4vmin, 54px); line-height: 1.03; overflow-wrap: anywhere; }
+.obs-overview-header p { color: var(--obs-pack-accent); font-size: .68em; margin-bottom: .32em; text-transform: uppercase; letter-spacing: .11em; }
+.obs-overview-header .obs-overview-champion { flex: 0 1 35%; margin: 0; text-align: right; }
+.obs-overview-champion strong { display: block; color: #fff; font-size: 1.5em; overflow-wrap: anywhere; letter-spacing: 0; text-transform: none; }
+.obs-overview-lanes {
+  display: grid;
+  min-height: 0;
+  gap: clamp(4px, .8vmin, 10px);
+  font-size: clamp(7px, min(1.85vmin, calc((100vh - 140px) / var(--overview-rows) / 4.2)), 24px);
+}
+.obs-overview-lane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; padding: .45em .62em; border: 1px solid #fff3; background: #140f1499; }
+.obs-overview-lane h2 { color: var(--obs-pack-accent); font-size: 1em; line-height: 1; text-transform: uppercase; letter-spacing: .11em; }
+.obs-overview-rounds { display: grid; min-width: 0; min-height: 0; gap: .65em; }
+.obs-overview-round { display: grid; min-width: 0; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
+.obs-overview-round h3 { padding-block: .4em; color: #ddcdd1; font-size: .83em; line-height: 1.1; border-bottom: 1px solid #fff3; }
+.obs-overview-matches { display: grid; min-height: 0; gap: .25em; padding-top: .22em; }
+.obs-overview-match { display: grid; align-self: center; max-height: 100%; min-width: 0; overflow: hidden; border: 1px solid #fff3; border-left: 2px solid #ff655d80; background: #18141be8; font-size: 1em; }
+.obs-overview-match header, .obs-overview-match > div { display: flex; justify-content: space-between; align-items: baseline; gap: .35em; min-width: 0; padding: .11em .38em; }
+.obs-overview-match header { color: #d6c7cd; font-size: .67em; line-height: 1.15; }
+.obs-overview-match > div { line-height: 1.12; }
+.obs-overview-match > div + div { border-top: 1px solid #fff2; }
+.obs-overview-match > div[data-winner="true"] { background: #ff655d29; color: #fff; }
+.obs-overview-match > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obs-overview-match strong { flex: none; color: var(--obs-pack-accent); font-variant-numeric: tabular-nums; }

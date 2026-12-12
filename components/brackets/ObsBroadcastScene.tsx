@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ObsScene } from "@/lib/obs-scenes";
 import type { IntermissionMatchup, IntermissionResult } from "@/lib/stream-intermission";
 import { formatCountdown, useStreamCountdown } from "./useStreamCountdown";
@@ -10,11 +10,20 @@ type StreamTeam = IntermissionMatchup["teams"][number];
 
 function Team({ team, winner }: { team: StreamTeam; winner?: boolean }) {
   const [missing, setMissing] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!missing || !team.logoUrl) return;
+    const timer = window.setTimeout(() => {
+      setRetry((value) => value + 1);
+      setMissing(false);
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [missing, team.logoUrl]);
   const initials = team.name.split(/\s+/).slice(0, 2).map((word) => Array.from(word)[0]).join("").toUpperCase();
   return <div className="obs-pack-team" data-winner={winner || undefined}>
     <div className="obs-pack-mark" aria-hidden="true">
       {team.logoUrl && !missing
-        ? <Image alt="" src={team.logoUrl} fill sizes="24vmin" unoptimized loading="eager" onError={() => setMissing(true)} />
+        ? <Image alt="" src={retry ? `${team.logoUrl}&retry=${retry}` : team.logoUrl} fill sizes="24vmin" unoptimized loading="eager" onError={() => setMissing(true)} />
         : <span>{team.logoUrl ? initials : "—"}</span>}
     </div>
     <strong>{team.name}</strong>
@@ -59,7 +68,7 @@ export function ObsBroadcastScene({ scene }: { scene: ObsScene }) {
     <div className="obs-pack-stage" data-teams={Boolean(match)}>
       {match ? <Team key={`a-${match.teams[0].logoUrl ?? match.teams[0].name}`} team={match.teams[0]} winner={result?.winner === "a"} /> : null}
       <div className="obs-pack-center">
-        <Image alt="" src="/branding/logoXE.webp" width={606} height={624} priority className="obs-pack-brand" />
+        {kind !== "intermission" ? <Image alt="" src="/branding/logoXE.webp" width={606} height={624} priority className="obs-pack-brand" /> : null}
         <p className="obs-pack-event">{details?.title ?? "Xenon Esports"}</p>
         <h1>{headline}</h1>
         {match ? <p className="obs-pack-round">{match.label} · Best of {match.bestOf}{map ? ` · Map ${map.number} / ${map.name}` : ""}</p> : waiting ? <p className="obs-pack-round">{waiting}</p> : null}

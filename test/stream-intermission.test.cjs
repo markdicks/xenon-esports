@@ -11,7 +11,8 @@ test("the OBS library exposes distinct, tournament-scoped sources for both strea
   assert.equal(urls.size, library.length);
   assert.ok(routes.has("intermission"));
   assert.ok(urls.has(`/obs/brackets/${id}`));
-  for (const scene of library.filter((scene) => scene.kind !== "bracket")) {
+  assert.ok(urls.has(`/obs/brackets/${id}?view=overview`));
+  for (const scene of library.filter((scene) => !scene.kind.startsWith("bracket"))) {
     assert.ok(routes.has(scene.slug));
     assert.ok(urls.has(`/obs/${scene.slug}?tournament=${id}`));
   }
@@ -29,7 +30,10 @@ test("broadcast logos require an exact entrant on an enabled bracket and use a p
       assert.match(sql, /b\.published = 1/);
       assert.match(sql, /JSON_EXTRACT\(t\.roster, '\$\.withdrawal'\) IS NULL/);
       assert.match(sql, /\$\.withdrawnSeeds/);
-      assert.deepEqual(args, [id, "$.entrants[1]", "Alpha & Bravo", "Alpha & Bravo", "2"]);
+      assert.match(sql, /intake.guild_id = b.guild_id AND intake.event_id = b.event_id/);
+      assert.match(sql, /\$\.rehearsal/);
+      assert.match(sql, /\$\.lateRequest\.status/);
+      assert.deepEqual(args, [id, "$.entrants[1]", "Alpha & Bravo", "Alpha & Bravo", "2", "Alpha & Bravo"]);
       return [published ? [{ logo: Buffer.from("test-webp") }] : []];
     },
   }) } });

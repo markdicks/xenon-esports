@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BroadcastBracket } from "@/components/brackets/BroadcastBracket";
+import { BroadcastBracketOverview } from "@/components/brackets/BroadcastBracketOverview";
 import { bracketId } from "@/lib/bracket-contract";
 import "./overlay.css";
 
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function OverlayPage({ params }: { params: Promise<{ id: string }> }) {
-  const parsed = bracketId.safeParse((await params).id);
-  return <BroadcastBracket key={parsed.success ? parsed.data : "waiting"} id={parsed.success ? parsed.data : null} />;
+export default async function OverlayPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ view?: string | string[] }> }) {
+  const [{ id }, { view }] = await Promise.all([params, searchParams]);
+  const parsed = bracketId.safeParse(id).data ?? null;
+  const key = parsed ?? "waiting";
+  return view === "overview" ? <BroadcastBracketOverview key={key} id={parsed} /> : <BroadcastBracket key={key} id={parsed} />;
 }
