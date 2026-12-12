@@ -50,7 +50,7 @@ export function BroadcastBracket({ id }: { id: string | null }) {
   const page = count ? pages[index % count] : null;
   const broadcast = bracket?.broadcast;
   const previous = broadcast?.previous;
-  return <main className="obs-overlay obs-overlay--bracket" aria-label="Xenon Esports tournament bracket overlay">
+  return <main className="obs-overlay obs-overlay--bracket obs-pack-frame" aria-label="Xenon Esports tournament bracket overlay">
     {status !== "ready" || !bracket || !page ? <StreamSlate title="Bracket" message={status === "unavailable" ? "Scores temporarily unavailable" : "Brackets coming soon"} />
       : broadcast?.current ? <BroadcastVeto match={broadcast.current} rehearsal={broadcast.rehearsal} /> : <section className="obs-board">
       <header className="obs-board-header"><div><p>{broadcast?.rehearsal ? "TEST TOURNAMENT" : "Xenon Esports"} · {bracket.checkInPending ? "Provisional seeds · Check-in" : page.heading}</p><h1>{bracket.state.name}</h1></div>

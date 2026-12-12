@@ -25,10 +25,11 @@ Both GitHub main branches were pulled. The website was at `a22b75b` and the bot 
 
 ## OBS browser sources
 
-1. Open **Community events → Tournament Admin → Broadcast**. Add **Stream 1 Intermission** to the first broadcast and **Stream 2 Intermission** to the second. Use **1920 × 1080** for each Browser Source. Both broadcasts can use the same **Starting Soon** and **Bracket** sources. [OBS Browser Source](https://obsproject.com/kb/browser-source)
+1. Open **OBS Stream Links** on the VALORANT event page or in **Community events → Tournament Admin → Broadcast**. Open it from Tournament Admin to attach an unlisted or rehearsal bracket. Copy each source URL into a separate **1920 × 1080** OBS Browser Source. [OBS Browser Source](https://obsproject.com/kb/browser-source)
 2. The source shows **Brackets coming soon** until the bracket is published. It refreshes scores and corrections every five seconds and cycles through rounds and groups of up to four matches every 12 seconds. If the website cannot return scores, it hides match data and retries. Unpublishing switches the overlay back to waiting on its next refresh.
-3. Each intermission source follows its own schedule lane automatically. Use **Stream 1 matchup** and **Stream 2 matchup** to select specific matches with confirmed teams. The sources update without replacing their URLs. A pinned matchup returns to the waiting screen after it ends. Select **Automatic** to resume following that stream's schedule lane.
-4. Both intermission layouts show team names, submitted logos or initials, the series score and the next map when available. Enable bracket viewing before going live. Anyone with the link can view the published matchups. Keep roster and contact details in the staff dashboard. Release the website routes before the bot dashboard update so the new links open correctly.
+3. Both streams can share the day title cards, Starting Soon, Short Break, Technical Pause, Thanks for Watching and Tournament Bracket. Place each stream’s transparent **Gameplay Bar** above its game capture. It shows series wins when scores are available.
+4. Match Intro, Intermission and Gameplay Bar follow the stream’s schedule lane automatically. Set **Stream 1 matchup** or **Stream 2 matchup** in Tournament Admin to pin a match with confirmed teams. Leave that assignment in place to take the **Match Result** scene after the series. In automatic mode Match Result shows the last scheduled completed match in that lane. Switch scenes in OBS and change assignments in Tournament Admin without replacing source URLs.
+5. Enable bracket viewing before going live. Anyone with a source link can view the published matchups and logos. Release the website routes before the bot dashboard update so the new library link opens correctly.
 
 ## Priorities after this phase
 

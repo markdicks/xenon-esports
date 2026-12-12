@@ -20,7 +20,7 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: In
     const tournament = new URLSearchParams(location.search).get("tournament");
     if (!tournament || !/^[a-f0-9]{24}$/.test(tournament)) return;
     const query = new URLSearchParams();
-    if (kind === "intermission") query.set("view", "intermission");
+    query.set("view", "intermission");
     if (stream) query.set("stream", stream);
     const search = query.toString();
     const endpoint = `/api/brackets/${tournament}/countdowns${search ? `?${search}` : ""}`;
@@ -46,7 +46,8 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: In
         const data = await response.json() as TournamentCountdowns & { serverTime: number; details?: IntermissionDetails };
         const receivedAt = Date.now();
         const target = data[kind];
-        if (stopped || !Number.isFinite(data.serverTime)) return;
+        if (stopped) return;
+        if (!Number.isFinite(data.serverTime)) throw Error("Broadcast response unavailable");
         setClock({ target: target && Number.isFinite(Date.parse(target.startsAt)) ? target : null,
           offset: data.serverTime - (sentAt + receivedAt) / 2, details: data.details });
         setNow(receivedAt);
@@ -73,14 +74,5 @@ export function useStreamCountdown(kind: keyof TournamentCountdowns, stream?: In
   }, [kind, stream]);
 
   const seconds = clock?.target && now !== null ? Math.max(0, Math.ceil((Date.parse(clock.target.startsAt) - now - clock.offset) / 1000)) : null;
-  return { seconds, target: clock?.target, details: clock?.details };
-}
-
-export function StreamCountdown({ kind, fallback }: { kind: keyof TournamentCountdowns; fallback: string }) {
-  const { target, seconds } = useStreamCountdown(kind);
-  if (!target || seconds === null) return <p>{fallback}</p>;
-  return <div className="obs-countdown">
-    <p>{target.label}</p>
-    <span role="timer" aria-label={kind === "intermission" ? "Time until the next match" : "Time until the broadcast starts"}>{formatCountdown(seconds)}</span>
-  </div>;
+  return { seconds, details: clock?.details };
 }

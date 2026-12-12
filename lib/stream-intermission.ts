@@ -22,10 +22,13 @@ export type IntermissionMatchup = {
   teams: [{ name: string; logoUrl: string | null }, { name: string; logoUrl: string | null }];
 };
 
+export type IntermissionResult = Pick<IntermissionMatchup, "label" | "bestOf" | "score" | "teams"> & { winner: "a" | "b" };
+
 export type IntermissionDetails = {
   title: string;
   rehearsal: boolean;
   matchup: IntermissionMatchup | null;
+  result?: IntermissionResult | null;
 };
 
 export function streamTeam(id: string, team: Entrant | null, fallback: string) {

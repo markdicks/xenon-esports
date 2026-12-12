@@ -1,0 +1,41 @@
+import { intermissionStreams, type IntermissionStream } from "@/lib/stream-intermission";
+
+export type ObsScene = {
+  slug: string;
+  label: string;
+  kind: "starting" | "slate" | "intro" | "intermission" | "result" | "bar" | "bracket";
+  description: string;
+  stream?: IntermissionStream;
+};
+
+const shared: ObsScene[] = [
+  { slug: "starting-soon", label: "Starting Soon", kind: "starting", description: "Opening slate with the broadcast countdown." },
+  { slug: "day-1", label: "Day 1", kind: "slate", description: "Title card to open the first tournament day." },
+  { slug: "day-2", label: "Day 2", kind: "slate", description: "Title card to open the second tournament day." },
+  { slug: "short-break", label: "Short Break", kind: "slate", description: "A general break between segments." },
+  { slug: "technical-pause", label: "Technical Pause", kind: "slate", description: "A holding screen for an interrupted broadcast." },
+  { slug: "thanks-for-watching", label: "Thanks for Watching", kind: "slate", description: "Closing slate for the end of the stream." },
+  { slug: "bracket", label: "Tournament Bracket", kind: "bracket", description: "Round-by-round view with live score updates." },
+];
+
+const matchScenes: ObsScene[] = [
+  { slug: "match-intro", label: "Match Intro", kind: "intro", description: "Introduce the teams, round and series format." },
+  { slug: "intermission", label: "Intermission", kind: "intermission", description: "Show who is playing and what comes next during the break." },
+  { slug: "match-result", label: "Match Result", kind: "result", description: "Show the final series score and winning team." },
+  { slug: "match-bar", label: "Gameplay Bar", kind: "bar", description: "A transparent lower strip with teams, map and series score." },
+];
+
+export const obsSceneGroups = [
+  { label: "Both streams", scenes: shared },
+  ...intermissionStreams.map((stream) => ({ label: `Stream ${stream}`, scenes: matchScenes.map((scene) => ({ ...scene, slug: `${scene.slug}-${stream}`, stream })) })),
+];
+
+export const obsScenes: ObsScene[] = [
+  ...obsSceneGroups.flatMap((group) => group.scenes).filter((scene) => scene.kind !== "bracket"),
+  { slug: "intermission", label: "Intermission", kind: "intermission", description: "The featured or next scheduled matchup." },
+];
+
+export function obsSceneHref(scene: ObsScene, tournament: string | null) {
+  if (scene.kind === "bracket") return `/obs/brackets/${tournament ?? "preview"}`;
+  return `/obs/${scene.slug}${tournament ? `?tournament=${tournament}` : ""}`;
+}

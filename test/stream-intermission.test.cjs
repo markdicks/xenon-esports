@@ -2,6 +2,24 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const load = require("./load-typescript.cjs");
 
+test("the OBS library exposes distinct, tournament-scoped sources for both streams", () => {
+  const { obsSceneGroups, obsScenes, obsSceneHref } = load("lib/obs-scenes.ts");
+  const id = "0123456789abcdef01234567";
+  const library = obsSceneGroups.flatMap((group) => group.scenes);
+  const routes = new Set(obsScenes.map((scene) => scene.slug));
+  const urls = new Set(library.map((scene) => obsSceneHref(scene, id)));
+  assert.equal(urls.size, library.length);
+  assert.ok(routes.has("intermission"));
+  assert.ok(urls.has(`/obs/brackets/${id}`));
+  for (const scene of library.filter((scene) => scene.kind !== "bracket")) {
+    assert.ok(routes.has(scene.slug));
+    assert.ok(urls.has(`/obs/${scene.slug}?tournament=${id}`));
+  }
+  assert.deepEqual(obsSceneGroups.slice(1).map((group) => group.scenes.map((scene) => scene.kind)), [
+    ["intro", "intermission", "result", "bar"], ["intro", "intermission", "result", "bar"],
+  ]);
+});
+
 test("broadcast logos require an exact entrant on an enabled bracket and use a private-data-free WebP response", async () => {
   const id = "0123456789abcdef01234567";
   let published = true, calls = 0;

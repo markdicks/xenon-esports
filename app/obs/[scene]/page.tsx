@@ -1,39 +1,23 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { StreamSlate } from "@/components/brackets/StreamSlate";
-import { StreamCountdown } from "@/components/brackets/StreamCountdown";
-import { StreamIntermission } from "@/components/brackets/StreamIntermission";
+import { ObsBroadcastScene } from "@/components/brackets/ObsBroadcastScene";
+import { obsScenes } from "@/lib/obs-scenes";
 
-const scenes = {
-  "starting-soon": "Starting Soon",
-  intermission: "Intermission",
-  "intermission-1": "Stream 1 Intermission",
-  "intermission-2": "Stream 2 Intermission",
-} as const;
-const startingMessage = "The broadcast will begin shortly.";
-
-function sceneInfo(scene: string) {
-  if (!Object.hasOwn(scenes, scene)) notFound();
-  return scenes[scene as keyof typeof scenes];
+function sceneInfo(slug: string) {
+  const scene = obsScenes.find((item) => item.slug === slug);
+  if (!scene) notFound();
+  return scene;
 }
 
 export function generateStaticParams() {
-  return Object.keys(scenes).map((scene) => ({ scene }));
+  return obsScenes.map(({ slug }) => ({ scene: slug }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ scene: string }> }): Promise<Metadata> {
-  return { title: `${sceneInfo((await params).scene)} | Xenon Esports OBS` };
+  const { label, stream } = sceneInfo((await params).scene);
+  return { title: `${stream ? `Stream ${stream} ` : ""}${label} | Xenon Esports OBS` };
 }
 
 export default async function ScenePage({ params }: { params: Promise<{ scene: string }> }) {
-  const { scene } = await params;
-  const title = sceneInfo(scene);
-  if (scene === "intermission") return <StreamIntermission />;
-  if (scene === "intermission-1") return <StreamIntermission stream="1" />;
-  if (scene === "intermission-2") return <StreamIntermission stream="2" />;
-  return <main className="obs-overlay obs-overlay--slate" aria-label={title}>
-    <StreamSlate title={title} message={startingMessage} stacked>
-      <StreamCountdown kind="startingSoon" fallback={startingMessage} />
-    </StreamSlate>
-  </main>;
+  return <ObsBroadcastScene scene={sceneInfo((await params).scene)} />;
 }

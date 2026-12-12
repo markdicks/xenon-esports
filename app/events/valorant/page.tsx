@@ -47,6 +47,6 @@ export default async function ValorantEventPage() {
       {!event.available ? <p className="community-notice mt-6" role="status">Live event details are temporarily unavailable. Voting and registration remain disabled.</p> : null}
       {event.settings.links.length ? <nav aria-label="Related event links" className="mt-6 flex flex-wrap gap-5">{event.settings.links.map((link) => <a key={link.url} href={link.url} target="_blank" rel="noreferrer" className="collaboration-text-link">{link.label}<span aria-hidden="true"> &#8599;</span></a>)}</nav> : null}
       <EventCollaborators eventId={event.id} />
-      <div className="mt-8 flex flex-wrap items-center gap-6"><Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer">Join Xenon Discord</Button><Link href="/collaborations" className="collaboration-text-link">Explore our collaborations<span aria-hidden="true"> &rarr;</span></Link></div>
+      <div className="mt-8 flex flex-wrap items-center gap-6"><Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer">Join Xenon Discord</Button><Link href="/collaborations" className="collaboration-text-link">Explore our collaborations<span aria-hidden="true"> &rarr;</span></Link><Link href="/obs" className="collaboration-text-link">OBS Stream Links<span aria-hidden="true"> &rarr;</span></Link></div>
     </div></section><Footer /></main>;
 }

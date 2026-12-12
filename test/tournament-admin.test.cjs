@@ -223,7 +223,11 @@ test("two published intermission sources follow separate lanes and accept staff 
   await assert.rejects(service.editTournament(operator, id, assignment), /Refresh before assigning stream matchups/);
   await service.editTournament(operator, id, { action: "score", matchId: lane1.matchId, revision: detail.matchRevisions[lane1.matchId],
     score: { a: 1, b: 0 }, confirmReset: false });
-  assert.equal((await stream("2")).details.matchup, null);
+  const finished = await stream("2");
+  assert.equal(finished.details.matchup, null);
+  assert.equal(finished.details.result.winner, "a");
+  assert.deepEqual(finished.details.result.score, { a: 1, b: 0 });
+  assert.deepEqual(finished.details.result.teams.map((team) => team.name), lane1.teams);
   assert.ok((await stream("1")).details.matchup);
   assert.notEqual((await stream("1")).intermission?.matchId, lane1.matchId);
   await service.editTournament(owner, id, { action: "sharing", enabled: false });

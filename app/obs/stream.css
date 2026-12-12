@@ -53,18 +53,7 @@ html:has(.obs-overlay), body:has(.obs-overlay) { overflow: hidden; background: #
   letter-spacing: -.057em;
   text-transform: uppercase;
 }
-.obs-slate--stacked h1 { font-size: clamp(32px, min(10.5vw, 16.5vh), 204px); }
-.obs-slate-copy h1 em { color: var(--obs-green); font-style: normal; }
 .obs-slate-copy p { margin-top: clamp(12px, 3vmin, 38px); color: var(--obs-muted); font-size: clamp(14px, 3.25vmin, 39px); }
-.obs-countdown { display: grid; gap: .35em; justify-items: start; }
-.obs-countdown p { overflow-wrap: anywhere; }
-.obs-countdown [role="timer"] {
-  color: var(--obs-green);
-  font-size: clamp(30px, min(6vw, 10vh), 112px);
-  font-variant-numeric: tabular-nums;
-  font-weight: 850;
-  line-height: 1;
-}
 .obs-slate-art { display: grid; place-items: center; }
 .obs-slate-art img {
   display: block;
@@ -75,95 +64,8 @@ html:has(.obs-overlay), body:has(.obs-overlay) { overflow: hidden; background: #
   mask-image: radial-gradient(ellipse farthest-side, #000 50%, transparent 100%);
 }
 
-.obs-intermission {
-  --intermission-accent: #c8ff42;
-  --intermission-gap: clamp(12px, 3vmin, 38px);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--intermission-gap);
-  background:
-    linear-gradient(130deg, #10141de8 20%, #11151ec9 68%, #171b27e8),
-    repeating-linear-gradient(130deg, transparent 0 72px, var(--intermission-accent) 73px 74px, transparent 75px 146px),
-    #161c24;
-}
-.obs-intermission[data-stream="2"] { --intermission-accent: #68f5ea; }
-.obs-intermission-header {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 1em;
-  padding-bottom: 1em;
-  border-bottom: 2px solid var(--intermission-accent);
-}
-.obs-intermission-header h1 { margin-top: .12em; font-size: clamp(22px, 4.8vmin, 64px); line-height: 1.02; overflow-wrap: anywhere; }
-.obs-intermission-header p, .obs-intermission-round p, .obs-intermission-versus p {
-  color: var(--intermission-accent);
-  font-size: .7em;
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-.obs-intermission-clock { flex: none; text-align: right; }
-.obs-intermission-clock strong { font-size: clamp(16px, 3.8vmin, 50px); font-variant-numeric: tabular-nums; }
-.obs-intermission-match {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--intermission-gap);
-  min-width: 0;
-  padding-bottom: .5em;
-}
-.obs-intermission-round { text-align: center; }
-.obs-intermission-round h2 { margin: .12em 0; font-size: clamp(20px, 4vmin, 54px); line-height: 1.02; overflow-wrap: anywhere; }
-.obs-intermission-round p:last-child { color: var(--obs-muted); }
-.obs-intermission-teams {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(6em, auto) minmax(0, 1fr);
-  gap: clamp(8px, 2.2vmin, 30px);
-  min-height: 0;
-}
-.obs-intermission-team {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: clamp(10px, 3vmin, 40px);
-  min-width: 0;
-  padding: clamp(10px, 3vmin, 38px);
-  border: 1px solid #465366;
-  border-top: 3px solid var(--intermission-accent);
-  border-radius: 14px;
-  background: radial-gradient(ellipse at 50% 35%, #293448, #171d29 65%);
-  text-align: center;
-}
-.obs-intermission-team > strong { min-width: 0; font-size: clamp(17px, 4.8vmin, 60px); font-weight: 850; line-height: 1.05; overflow-wrap: anywhere; }
-.obs-intermission-team-logo {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: min(100%, clamp(54px, 24vmin, 265px));
-  aspect-ratio: 1;
-  border-radius: 16px;
-  background: #0e142097;
-  color: var(--intermission-accent);
-  font-size: clamp(24px, 8vmin, 100px);
-  font-weight: 850;
-}
-.obs-intermission-team-logo img { object-fit: contain; padding: 9%; }
-.obs-intermission-versus {
-  align-self: center;
-  display: grid;
-  justify-items: center;
-  gap: .22em;
-  padding: .75em .65em;
-  border-block: 1px solid #556174;
-  color: var(--obs-muted);
-  white-space: nowrap;
-}
-.obs-intermission-versus strong { color: #fff; font-size: clamp(22px, 4vmin, 54px); font-variant-numeric: tabular-nums; line-height: 1; }
-.obs-intermission-waiting { grid-row: 1 / -1; place-self: center; color: var(--obs-muted); text-align: center; font-size: clamp(22px, 5vmin, 65px); }
-
 @media (max-width: 680px) and (orientation: portrait) {
   .obs-slate { align-content: center; grid-template-columns: minmax(0, 1fr); row-gap: 6vmin; }
   .obs-slate-copy h1 { font-size: min(12vw, 84px); }
-  .obs-slate--stacked h1 { font-size: min(16vw, 103px); }
   .obs-slate-art img { width: min(68vw, 300px); }
-  .obs-intermission-teams { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
-  .obs-intermission-versus { justify-self: center; padding: .35em .75em; }
 }
