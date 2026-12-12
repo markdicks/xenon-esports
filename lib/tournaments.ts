@@ -15,7 +15,7 @@ type BracketRow = RowDataPacket & { id: string; guild_id: string; event_id: stri
 type Edit = { action: "roles"; roleIds: string[] } | { action: "captain"; team: string; captainId: string }
   | { action: "entrants"; revision: string; entrants: string[] } | { action: "sharing"; enabled: boolean }
   | { action: "convert-double"; revision: string }
-  | { action: "prepare" | "begin" | "focus" | "cancel"; matchId: string }
+  | { action: "prepare" | "veto-links" | "begin" | "focus" | "cancel"; matchId: string }
   | { action: "prepare-notice"; matchId: string; revision: string }
   | { action: "delivery"; matchId: string; generation: string; side: 0 | 1; scheduledNotice?: boolean; noticeStartsAt?: string }
   | { action: "lobby"; matchId: string; code: string } | { action: "score"; matchId: string; revision: string; score: SeriesScore; confirmReset: boolean }
@@ -253,7 +253,7 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
     const settings = await settingsFor(c, id, true);
     if (!visible(actor, settings)) fail("Tournament unavailable.", 404);
     let state = decodeBracket(row.state);
-    if (["prepare", "prepare-notice", "begin", "score", "map-result", "walkover"].includes(edit.action)) lockCheckInSeeds(state);
+    if (["prepare", "veto-links", "prepare-notice", "begin", "score", "map-result", "walkover"].includes(edit.action)) lockCheckInSeeds(state);
     let deliveries;
     let scheduledStart: string | undefined;
     let detail: Record<string, unknown> = {};
@@ -364,17 +364,20 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
         settings.previous = match.id;
         if (settings.focus === match.id) delete settings.focus;
         detail = { ...detail, previousScore: match.score, score, cleared: result.cleared };
-      } else if (edit.action === "prepare" || edit.action === "prepare-notice") {
+      } else if (edit.action === "prepare" || edit.action === "prepare-notice" || edit.action === "veto-links") {
+        const current = settings.matches[match.id];
         if (edit.action === "prepare-notice") {
           if (row.revision !== edit.revision) fail("The tournament changed. Refresh the schedule before messaging captains.");
-          const current = settings.matches[match.id];
           if (current?.started && !current.canceled) fail("This match has already started.");
           scheduledStart = await scheduledMatchStart(state, settings, match.id);
           if (!scheduledStart) fail("Save a scheduled start time before messaging captains.");
           detail = { ...detail, startsAt: scheduledStart };
         }
-        const session = startVeto(id, settings, match, actor);
-        if (settings.rehearsal) {
+        if (match.complete) fail("This match already has a result.");
+        const existing = edit.action === "veto-links" && current && !current.canceled && sameVetoTeams(current, match) && current.expiresAt > Date.now();
+        if (edit.action === "veto-links" && !existing && current?.started && !current.canceled) fail("The captain links for this match have expired.");
+        const session = existing ? current : startVeto(id, settings, match, actor);
+        if (settings.rehearsal && edit.action !== "veto-links") {
           session.sides.forEach((side) => { side.delivered = true; });
           if (edit.action === "prepare") settings.focus ??= session.id;
         }
@@ -416,7 +419,7 @@ export async function editTournament(actor: TournamentActor, id: string, edit: E
     }
     await save(c, row, actor, state, settings);
     await auditBracket(c, id, actor, `tournament_${edit.action}`, null, detail);
-    const prepared = edit.action === "prepare" || edit.action === "prepare-notice" ? settings.matches[edit.matchId] : undefined;
+    const prepared = edit.action === "prepare" || edit.action === "prepare-notice" || edit.action === "veto-links" ? settings.matches[edit.matchId] : undefined;
     return { success: true, rehearsal: settings.rehearsal, ...(prepared ? { generation: prepared.generation, matchLabel: prepared.label, name: state.name, deliveries } : {}),
       ...(scheduledStart ? { startsAt: scheduledStart } : {}) };
   });

@@ -101,7 +101,8 @@ export async function publicTournamentCountdowns(id: string, includeIntermission
       map: mapName ? { number: mapIndex + 1, name: mapName } : null, score: match.score,
       teams: [streamTeam(id, match.teamA, match.sourceA), streamTeam(id, match.teamB, match.sourceB)],
     } : null,
-    ...(stream ? { result: intermissionResultForStream(id, settings, matches, schedule, stream) } : {}),
+    ...(stream ? { result: intermissionResultForStream(id, settings, matches, schedule, stream),
+      veto: active && active.expiresAt > serverTime ? vetoSummary(active) : null } : {}),
   };
   const slot = match && [...schedule.friday, ...schedule.saturday].find((entry) => entry.matchId === match.id && entry.status !== "conditional");
   return { ...countdowns, serverTime, details,

@@ -26,7 +26,7 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...tournament, action: z.literal("convert-double"), revision: z.string().uuid() }).strict(),
   z.object({ ...tournament, action: z.literal("captain"), team: name(80), captainId: discordId }).strict(),
   z.object({ ...tournament, action: z.literal("sharing"), enabled: z.boolean() }).strict(),
-  z.object({ ...match, action: z.enum(["prepare", "begin", "focus", "cancel"]) }).strict(),
+  z.object({ ...match, action: z.enum(["prepare", "veto-links", "begin", "focus", "cancel"]) }).strict(),
   z.object({ ...match, action: z.literal("prepare-notice"), revision: z.string().uuid() }).strict(),
   z.object({ ...match, action: z.literal("delivery"), generation: z.string().uuid(), side: z.union([z.literal(0), z.literal(1)]),
     scheduledNotice: z.boolean().optional(), noticeStartsAt: z.iso.datetime().optional() }).strict(),

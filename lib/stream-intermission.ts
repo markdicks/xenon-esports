@@ -1,4 +1,5 @@
 import type { Entrant, ResolvedMatch } from "@/lib/bracket-contract";
+import type { VetoSummary } from "@/lib/tournament-veto";
 
 export const intermissionStreams = ["1", "2"] as const;
 export type IntermissionStream = (typeof intermissionStreams)[number];
@@ -29,6 +30,7 @@ export type IntermissionDetails = {
   rehearsal: boolean;
   matchup: IntermissionMatchup | null;
   result?: IntermissionResult | null;
+  veto?: VetoSummary | null;
 };
 
 export function streamTeam(id: string, team: Entrant | null, fallback: string) {

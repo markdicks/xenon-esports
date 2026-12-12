@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { ObsScene } from "@/lib/obs-scenes";
 import type { IntermissionMatchup, IntermissionResult } from "@/lib/stream-intermission";
+import type { VetoSummary } from "@/lib/tournament-veto";
 import { formatCountdown, useStreamCountdown } from "./useStreamCountdown";
 
 type StreamTeam = IntermissionMatchup["teams"][number];
@@ -39,12 +40,29 @@ function SeriesScore({ match }: { match: IntermissionMatchup | IntermissionResul
   </span>;
 }
 
+const vetoPhaseLabel = { ready: "Waiting for captains", ban: "Map bans", rank: "Map preferences", agents: "Agent bans",
+  complete: "Veto complete", playing: "Map order confirmed", canceled: "Veto closed" };
+
+function VetoProgress({ veto }: { veto?: VetoSummary | null }) {
+  if (!veto) return <p className="obs-pack-round">Waiting for the match veto</p>;
+  return <section className="obs-pack-veto" aria-label="Veto progress">
+    <p className="obs-pack-veto-phase">{vetoPhaseLabel[veto.phase]}</p>
+    <ul className="obs-pack-veto-teams">{veto.sides.map((side) => <li key={side.name}>
+      <strong>{side.name}</strong>
+      <span>{side.ban ? `Banned ${side.ban}` : side.banned ? "Ban submitted" : side.ready ? "Ready" : "Awaiting check-in"}</span>
+      {side.picks ? <span>Preferences {side.picks.join(" → ")}</span> : side.ranked ? <span>Preferences submitted</span> : null}
+      {side.agents ? <span>Agent bans {side.agents.join(" · ")}</span> : side.agentsSubmitted ? <span>Agent bans submitted</span> : null}
+    </li>)}</ul>
+    {veto.maps.length ? <ol className="obs-pack-veto-maps" aria-label="Map order">{veto.maps.map((map) => <li key={map}>{map}</li>)}</ol> : null}
+  </section>;
+}
+
 export function ObsBroadcastScene({ scene }: { scene: ObsScene }) {
   const { kind, label, stream } = scene;
   const { details, seconds } = useStreamCountdown(kind === "starting" ? "startingSoon" : "intermission", stream);
   const matchup = details?.matchup;
   const result = kind === "result" ? details?.result : null;
-  const match = kind === "result" ? result : kind === "intro" || kind === "intermission" ? matchup : null;
+  const match = kind === "result" ? result : kind === "intro" || kind === "intermission" || kind === "veto" ? matchup : null;
   const streamLabel = stream ? `Stream ${stream}` : null;
   const corner = [streamLabel, details?.rehearsal ? "Test tournament" : null].filter(Boolean).join(" · ");
 
@@ -68,11 +86,11 @@ export function ObsBroadcastScene({ scene }: { scene: ObsScene }) {
     <div className="obs-pack-stage" data-teams={Boolean(match)}>
       {match ? <Team key={`a-${match.teams[0].logoUrl ?? match.teams[0].name}`} team={match.teams[0]} winner={result?.winner === "a"} /> : null}
       <div className="obs-pack-center">
-        {kind !== "intermission" ? <Image alt="" src="/branding/logoXE.webp" width={606} height={624} priority className="obs-pack-brand" /> : null}
+        {kind !== "intermission" && kind !== "veto" ? <Image alt="" src="/branding/logoXE.webp" width={606} height={624} priority className="obs-pack-brand" /> : null}
         <p className="obs-pack-event">{details?.title ?? "Xenon Esports"}</p>
         <h1>{headline}</h1>
         {match ? <p className="obs-pack-round">{match.label} · Best of {match.bestOf}{map ? ` · Map ${map.number} / ${map.name}` : ""}</p> : waiting ? <p className="obs-pack-round">{waiting}</p> : null}
-        {showClock ? <span className="obs-pack-clock" role="timer" aria-label={kind === "starting" ? "Time until the broadcast starts" : "Time until the next match"}>{formatCountdown(seconds)}</span>
+        {kind === "veto" ? <VetoProgress veto={details?.veto} /> : showClock ? <span className="obs-pack-clock" role="timer" aria-label={kind === "starting" ? "Time until the broadcast starts" : "Time until the next match"}>{formatCountdown(seconds)}</span>
           : match ? <SeriesScore match={match} /> : null}
       </div>
       {match ? <Team key={`b-${match.teams[1].logoUrl ?? match.teams[1].name}`} team={match.teams[1]} winner={result?.winner === "b"} /> : null}

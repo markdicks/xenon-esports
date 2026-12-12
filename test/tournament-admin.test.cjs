@@ -235,6 +235,47 @@ test("two published intermission sources follow separate lanes and accept staff 
   assert.equal(await stream("2"), null);
 });
 
+test("manual captain links stay private while each OBS veto follows its own match", async (t) => {
+  const previous = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "test-veto-link-manual-only";
+  t.after(() => { if (previous === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = previous; });
+  const { service, storage, liveId, audit } = environment();
+  const { id } = await service.adoptTournament(owner, liveId);
+  await service.editTournament(owner, id, { action: "roles", roleIds: operator.roleIds });
+  for (const [index, team] of ["Alpha", "Bravo", "Charlie", "Delta"].entries()) {
+    await service.editTournament(owner, id, { action: "captain", team, captainId: String(811111111111111111n + BigInt(index)) });
+  }
+  await service.editTournament(owner, id, { action: "sharing", enabled: true });
+  const { revision } = await service.tournamentDetail(operator, id);
+  await service.editTournament(operator, id, { action: "intermission-matches", revision, matches: { "1": "u1m1", "2": "u1m2" } });
+  const action = { action: "veto-links", matchId: "u1m2" };
+  await assert.rejects(service.editTournament(keepOut, id, action), { status: 404 });
+  const shown = await service.editTournament(operator, id, action);
+  const [a, b] = shown.deliveries.map((side) => side.token);
+  assert.notEqual(a, b);
+  assert.deepEqual((await service.editTournament(operator, id, action)).deliveries.map((side) => side.token), [a, b]);
+  assert.deepEqual(audit.at(-1).new_state, { matchId: "u1m2" });
+  assert.equal(audit.at(-1).operation, "tournament_veto-links");
+  const detail = await service.tournamentDetail(operator, id);
+  assert.equal(detail.focus, undefined);
+  assert.deepEqual(detail.sessions.find((match) => match.id === "u1m2").delivered, [false, false]);
+  await service.editTournament(operator, id, { action: "lobby", matchId: "u1m2", code: "PRIVATE-LOBBY" });
+  await service.captainTournament(a, { action: "ready" });
+  await service.captainTournament(b, { action: "ready" });
+  await service.captainTournament(a, { action: "ban", map: "Bind" });
+  const first = await storage.publicTournamentCountdowns(id, true, "1");
+  const second = await storage.publicTournamentCountdowns(id, true, "2");
+  assert.equal(first.details.veto, null);
+  assert.equal(second.details.veto.id, "u1m2");
+  assert.equal(second.details.veto.sides[0].banned, true);
+  assert.equal(second.details.veto.sides[0].ban, undefined);
+  assert.doesNotMatch(JSON.stringify(second), /PRIVATE-LOBBY|81111111111111111\d|token|generation/);
+  await service.captainTournament(b, { action: "ban", map: "Corrode" });
+  assert.equal((await storage.publicTournamentCountdowns(id, true, "2")).details.veto.sides[0].ban, "Bind");
+  await service.editTournament(operator, id, { action: "sharing", enabled: false });
+  assert.equal(await storage.publicTournamentCountdowns(id, true, "2"), null);
+});
+
 test("private rehearsal copies bracket layout, scopes access, runs both captains, and returns OBS to the bracket with the map result", async (t) => {
   const previousToken = process.env.WEBSITE_BOT_TOKEN;
   process.env.WEBSITE_BOT_TOKEN = "test-token-rehearsal-only";

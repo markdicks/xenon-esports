@@ -97,6 +97,14 @@
 .obs-pack-mark img { object-fit: contain; padding: 10%; }
 .obs-pack-team[data-winner] .obs-pack-mark { border-color: var(--obs-pack-accent); }
 .obs-pack-winner { color: var(--obs-pack-accent); text-transform: uppercase; letter-spacing: .12em; font-size: .72em; }
+.obs-pack-veto { display: grid; gap: .65em; width: 100%; color: #fff; font-size: clamp(11px, 1.8vmin, 22px); }
+.obs-pack-veto-phase { color: var(--obs-pack-accent); font-weight: 850; }
+.obs-pack-veto-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45em; }
+.obs-pack-veto-teams li { display: grid; gap: .25em; padding: .55em .45em; border: 1px solid #fff3; background: #151015d9; overflow-wrap: anywhere; }
+.obs-pack-veto-teams li span { color: #e4dce0; font-size: .85em; }
+.obs-pack-veto-maps { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; counter-reset: veto-map; }
+.obs-pack-veto-maps li { padding: .28em .52em; background: #151015; border: 1px solid var(--obs-pack-accent); counter-increment: veto-map; }
+.obs-pack-veto-maps li::before { content: counter(veto-map) " · "; color: var(--obs-pack-accent); }
 .obs-overlay--bracket.obs-pack-frame { --obs-green: var(--obs-pack-accent); }
 
 html:has(.obs-pack-bar), body:has(.obs-pack-bar) { overflow: hidden; background: transparent; }

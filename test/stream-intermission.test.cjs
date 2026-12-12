@@ -18,7 +18,7 @@ test("the OBS library exposes distinct, tournament-scoped sources for both strea
     assert.ok(urls.has(`/obs/${scene.slug}?tournament=${id}`));
   }
   assert.deepEqual(obsSceneGroups.slice(1).map((group) => group.scenes.map((scene) => scene.kind)), [
-    ["intro", "intermission", "result", "bar"], ["intro", "intermission", "result", "bar"],
+    ["intro", "veto", "intermission", "result", "bar"], ["intro", "veto", "intermission", "result", "bar"],
   ]);
 });
 

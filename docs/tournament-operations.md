@@ -30,6 +30,7 @@ Both GitHub main branches were pulled. The website was at `a22b75b` and the bot 
 3. Both streams can share the day title cards, Starting Soon, Short Break, Technical Pause, Thanks for Watching and Tournament Bracket. Place each stream’s transparent **Gameplay Bar** above its game capture. It shows series wins when scores are available.
 4. Match Intro, Intermission and Gameplay Bar follow the stream’s schedule lane automatically. Set **Stream 1 matchup** or **Stream 2 matchup** in Tournament Admin to pin a match with confirmed teams. Leave that assignment in place to take the **Match Result** scene after the series. In automatic mode Match Result shows the last scheduled completed match in that lane. Switch scenes in OBS and change assignments in Tournament Admin without replacing source URLs.
 5. Enable bracket viewing before going live. Anyone with a source link can view the published matchups and logos. Release the website routes before the bot dashboard update so the new library link opens correctly.
+6. **Stream 1 Match Veto** and **Stream 2 Match Veto** follow those same assignments. To hand a captain their private link manually, select the match in Tournament Admin and choose **Show captain veto links**. Copy the link for their team. The public OBS sources display veto progress and map order.
 
 ## Priorities after this phase
 
