@@ -7,6 +7,7 @@ import { StreamSlate } from "./StreamSlate";
 import { usePublishedBracket } from "./usePublishedBracket";
 
 const laneNames = { upper: "Upper bracket", lower: "Lower bracket", final: "Finals" } as const;
+const updateTime = new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
 function OverviewMatch({ match }: { match: ResolvedMatch }) {
   const status = match.walkover || match.withdrawal ? "Walkover" : match.autoAdvance ? "Bye" : `BO${match.bestOf}`;
@@ -21,7 +22,7 @@ function OverviewMatch({ match }: { match: ResolvedMatch }) {
 }
 
 export function BroadcastBracketOverview({ id }: { id: string | null }) {
-  const { bracket, status } = usePublishedBracket(id);
+  const { bracket, status } = usePublishedBracket(id, null, true);
   const rounds = bracket && status === "ready" ? broadcastRounds(bracket.matches, bracket.state.format) : [];
   const sections = (Object.entries(laneNames) as Array<[keyof typeof laneNames, string]>).map(([lane, label]) => {
     const columns = rounds.filter((round) => round.lane === lane);
@@ -35,7 +36,10 @@ export function BroadcastBracketOverview({ id }: { id: string | null }) {
       : <div className="obs-overview-board">
         <header className="obs-overview-header">
           <div><p>{bracket.broadcast?.rehearsal ? "Test tournament · " : ""}Bracket overview{bracket.checkInPending ? " · Provisional seeds" : ""}</p><h1>{bracket.state.name}</h1></div>
-          {bracket.champion ? <p className="obs-overview-champion">Champion <strong>{bracket.champion.name}</strong></p> : null}
+          <div className="obs-overview-meta">
+            {bracket.champion ? <p className="obs-overview-champion">Champion <strong>{bracket.champion.name}</strong></p> : null}
+            <p>Last update <time dateTime={bracket.updatedAt}>{updateTime.format(new Date(bracket.updatedAt))} SAST</time></p>
+          </div>
         </header>
         <div className="obs-overview-lanes" style={{
           "--overview-rows": totalWeight,

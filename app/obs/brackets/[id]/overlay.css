@@ -46,7 +46,9 @@
 .obs-overview-header { display: flex; min-width: 0; justify-content: space-between; align-items: end; gap: 1em; padding-bottom: .45em; border-bottom: 2px solid var(--obs-pack-accent); }
 .obs-overview-header h1 { color: #fff; font-size: clamp(17px, 4vmin, 54px); line-height: 1.03; overflow-wrap: anywhere; }
 .obs-overview-header p { color: var(--obs-pack-accent); font-size: .68em; margin-bottom: .32em; text-transform: uppercase; letter-spacing: .11em; }
-.obs-overview-header .obs-overview-champion { flex: 0 1 35%; margin: 0; text-align: right; }
+.obs-overview-meta { flex: 0 1 35%; text-align: right; }
+.obs-overview-header .obs-overview-champion { margin: 0; }
+.obs-overview-meta time { color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .obs-overview-champion strong { display: block; color: #fff; font-size: 1.5em; overflow-wrap: anywhere; letter-spacing: 0; text-transform: none; }
 .obs-overview-lanes {
   display: grid;
