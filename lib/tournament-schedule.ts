@@ -171,7 +171,7 @@ export function buildTournamentSchedule(state: BracketState, config: TournamentS
     fridayEstimatedEnd: friday.length ? iso(Math.max(...friday.map((entry) => entry.end))) : null };
 }
 
-type CountdownTarget = { startsAt: string; label: string };
+type CountdownTarget = { startsAt: string; label: string; matchId?: string };
 export type TournamentCountdowns = { startingSoon: CountdownTarget | null; intermission: CountdownTarget | null };
 
 export function tournamentCountdowns(schedule: ReturnType<typeof buildTournamentSchedule>, startsAt: string | null, started: ReadonlySet<string>, now: number): TournamentCountdowns {
@@ -179,7 +179,7 @@ export function tournamentCountdowns(schedule: ReturnType<typeof buildTournament
   const slots = [...schedule.friday, ...schedule.saturday].filter((slot) => slot.status !== "conditional" && sastMidnight(Date.parse(slot.start)) >= today);
   const opening = slots[0];
   const next = slots.find((slot) => slot.status !== "completed" && !started.has(slot.matchId));
-  const target = (slot: (typeof slots)[number] | undefined) => slot ? { startsAt: slot.start, label: slot.teams.join(" vs ") } : null;
+  const target = (slot: (typeof slots)[number] | undefined) => slot ? { startsAt: slot.start, label: slot.teams.join(" vs "), matchId: slot.matchId } : null;
   return { startingSoon: startsAt ? { startsAt, label: "Broadcast starts in" } : target(opening), intermission: target(next) };
 }
 

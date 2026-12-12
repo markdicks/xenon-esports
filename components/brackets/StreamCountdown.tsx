@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from "react";
 import type { TournamentCountdowns } from "@/lib/tournament-schedule";
+import type { IntermissionDetails } from "@/lib/stream-intermission";
 
-type CountdownClock = { target: NonNullable<TournamentCountdowns[keyof TournamentCountdowns]>; offset: number };
+type CountdownClock = { target: TournamentCountdowns[keyof TournamentCountdowns]; offset: number; details?: IntermissionDetails };
 
-function formatCountdown(seconds: number) {
+export function formatCountdown(seconds: number) {
   const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
   if (seconds >= 3600) parts.unshift(Math.floor(seconds / 3600));
   return parts.map((part) => String(part).padStart(2, "0")).join(":");
 }
 
-export function StreamCountdown({ kind, fallback }: { kind: keyof TournamentCountdowns; fallback: string }) {
+export function useStreamCountdown(kind: keyof TournamentCountdowns) {
   const [clock, setClock] = useState<CountdownClock | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
@@ -28,7 +29,8 @@ export function StreamCountdown({ kind, fallback }: { kind: keyof TournamentCoun
       const deadline = window.setTimeout(() => controller.abort(), 4500);
       const sentAt = Date.now();
       try {
-        const response = await fetch(`/api/brackets/${tournament}/countdowns`, {
+        const endpoint = `/api/brackets/${tournament}/countdowns${kind === "intermission" ? "?view=intermission" : ""}`;
+        const response = await fetch(endpoint, {
           cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal,
         });
         if (stopped) return;
@@ -36,16 +38,17 @@ export function StreamCountdown({ kind, fallback }: { kind: keyof TournamentCoun
           setClock(null);
           return;
         }
-        if (!response.ok) return;
-        const data = await response.json() as TournamentCountdowns & { serverTime: number };
+        if (!response.ok) throw Error("Broadcast temporarily unavailable");
+        const data = await response.json() as TournamentCountdowns & { serverTime: number; details?: IntermissionDetails };
         const receivedAt = Date.now();
         const target = data[kind];
         if (stopped || !Number.isFinite(data.serverTime)) return;
-        setClock(target && Number.isFinite(Date.parse(target.startsAt))
-          ? { target, offset: data.serverTime - (sentAt + receivedAt) / 2 } : null);
+        setClock({ target: target && Number.isFinite(Date.parse(target.startsAt)) ? target : null,
+          offset: data.serverTime - (sentAt + receivedAt) / 2, details: data.details });
         setNow(receivedAt);
       } catch {
-        // Retain the last known start time during a temporary connection loss.
+        // A delayed starting slate can retain its clock. An intermission must not advertise a stale matchup.
+        if (!stopped && kind === "intermission") setClock(null);
       } finally {
         window.clearTimeout(deadline);
         request = null;
@@ -65,10 +68,15 @@ export function StreamCountdown({ kind, fallback }: { kind: keyof TournamentCoun
     };
   }, [kind]);
 
-  if (!clock || now === null) return <p>{fallback}</p>;
-  const seconds = Math.max(0, Math.ceil((Date.parse(clock.target.startsAt) - now - clock.offset) / 1000));
+  const seconds = clock?.target && now !== null ? Math.max(0, Math.ceil((Date.parse(clock.target.startsAt) - now - clock.offset) / 1000)) : null;
+  return { seconds, target: clock?.target, details: clock?.details };
+}
+
+export function StreamCountdown({ kind, fallback }: { kind: keyof TournamentCountdowns; fallback: string }) {
+  const { target, seconds } = useStreamCountdown(kind);
+  if (!target || seconds === null) return <p>{fallback}</p>;
   return <div className="obs-countdown">
-    <p>{clock.target.label}</p>
+    <p>{target.label}</p>
     <span role="timer" aria-label={kind === "intermission" ? "Time until the next match" : "Time until the broadcast starts"}>{formatCountdown(seconds)}</span>
   </div>;
 }

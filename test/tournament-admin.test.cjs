@@ -22,7 +22,7 @@ function environment() {
     if (sql.startsWith("SELECT b.id, b.state")) return [[...brackets.values()].filter((row) => row.guild_id === a && row.event_id === b).map((row) => ({ ...row, settings: settings.get(row.id) }))];
     if (sql.startsWith("SELECT b.state, a.settings")) {
       const row = brackets.get(a);
-      return [row?.published && settings.has(a) ? [{ state: structuredClone(row.state), settings: structuredClone(settings.get(a)) }] : []];
+      return [row?.published && settings.has(a) ? [{ state: structuredClone(row.state), settings: structuredClone(settings.get(a)), event_id: row.event_id }] : []];
     }
     if (sql.startsWith("SELECT id, guild_id")) return [[...brackets.values()].filter((row) => row.id === a && (!b || row.guild_id === b)).map((row) => structuredClone(row))];
     if (sql.startsWith("SELECT event_id FROM")) return [[brackets.get(a)].filter(Boolean)];
@@ -158,6 +158,43 @@ test("captain schedule notices use the effective time and revision without takin
   assert.equal((await broadcast()).matchStarts, undefined);
   await delivery(1, newStart);
   assert.deepEqual((await broadcast()).matchStarts, { [matchId]: newStart });
+});
+
+test("public intermission follows the featured series and skips a completed or cancelled match", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-11T16:00:00.000Z"));
+  const { service, storage, liveId, settings, brackets } = environment();
+  const { id } = await service.adoptTournament(owner, liveId);
+  await service.editTournament(owner, id, { action: "sharing", enabled: true });
+  const { matches } = await service.tournamentDetail(owner, id);
+  const [first, featured] = matches;
+  const saved = settings.get(id);
+  const sides = [featured.teamA, featured.teamB].map((team) => ({ ...team, captain: owner.actorId, ready: true }));
+  sides[0].ban = "Abyss";
+  sides[0].picks = ["Bind", "Haven"];
+  sides[1].ban = "Corrode";
+  sides[1].picks = ["Bind", "Lotus"];
+  saved.focus = featured.id;
+  saved.matches[featured.id] = { id: featured.id, label: featured.label, bestOf: featured.bestOf,
+    started: true, generation: "private-generation", lobbyCode: "private-lobby-code", sides, mapScores: [] };
+  const result = await storage.publicTournamentCountdowns(id, true);
+  assert.equal(result.details.matchup.label, featured.label);
+  assert.equal(result.details.matchup.status, "between-maps");
+  assert.deepEqual(result.details.matchup.map, { number: 1, name: "Bind" });
+  assert.deepEqual(result.details.matchup.teams[0], {
+    name: featured.teamA.name, logoUrl: `/api/brackets/${id}/team-logos/${featured.teamA.seed}?team=${featured.teamA.name}`,
+  });
+  assert.equal(result.intermission, null);
+  assert.doesNotMatch(JSON.stringify(result), /private-generation|private-lobby-code|captain|222222222222222222/);
+  brackets.get(id).state.scores[featured.id] = { a: 1, b: 0 };
+  assert.equal((await storage.publicTournamentCountdowns(id, true)).details.matchup.label, first.label);
+  delete brackets.get(id).state.scores[featured.id];
+  saved.matches[featured.id].canceled = true;
+  const fallback = await storage.publicTournamentCountdowns(id, true);
+  assert.equal(fallback.intermission.matchId, first.id);
+  assert.equal(fallback.details.matchup.label, first.label);
+  assert.equal(fallback.details.matchup.status, "next");
+  brackets.get(id).published = 0;
+  assert.equal(await storage.publicTournamentCountdowns(id, true), null);
 });
 
 test("private rehearsal copies bracket layout, scopes access, runs both captains, and returns OBS to the bracket with the map result", async (t) => {
