@@ -7,7 +7,7 @@ import { valorantEventId } from "@/lib/community-contract";
 import { publicCommunityEvent } from "@/lib/community-events";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
 import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, upcomingTournamentSlots, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
-import { canShowIntermissionMatch, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionResult, type IntermissionStream } from "@/lib/stream-intermission";
+import { canShowIntermissionMatch, intermissionBracket, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionMatchup, type IntermissionResult, type IntermissionStream } from "@/lib/stream-intermission";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
@@ -48,19 +48,27 @@ export function countdownTargets(state: BracketState, settings: TournamentSettin
   return tournamentCountdowns(schedule, settings.broadcastStart ?? null, started, now);
 }
 
-function intermissionMatchForStream(settings: TournamentSettings, matches: ResolvedMatch[], schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream, now: number) {
-  const assigned = settings.intermissionMatches?.[stream];
+function intermissionCandidates(settings: TournamentSettings, matches: ResolvedMatch[], schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream, now: number) {
   const available = new Map(matches.filter(canShowIntermissionMatch).map((match) => [match.id, match]));
-  if (assigned) return available.get(assigned);
-
   const other = settings.intermissionMatches?.[stream === "1" ? "2" : "1"];
-  const candidates = upcomingTournamentSlots(schedule, now)
+  const scheduled = upcomingTournamentSlots(schedule, now)
     .filter((slot) => slot.lane === Number(stream) && slot.matchId !== other)
     .map((slot) => available.get(slot.matchId)).filter((match) => match !== undefined);
-  return candidates.find((match) => {
-    const session = settings.matches[match.id];
-    return session?.started && !session.canceled && sameVetoTeams(session, match);
-  }) ?? candidates[0];
+  const assigned = settings.intermissionMatches?.[stream];
+  return { scheduled, selected: assigned ? available.get(assigned) : scheduled.find((match) => activeSession(settings, match)?.started) ?? scheduled[0] };
+}
+
+function activeSession(settings: TournamentSettings, match: ResolvedMatch) {
+  const session = settings.matches[match.id];
+  return session && !session.canceled && sameVetoTeams(session, match) ? session : null;
+}
+
+function intermissionMatchup(id: string, match: ResolvedMatch, session: VetoMatch | null): IntermissionMatchup {
+  const mapIndex = session?.mapScores?.length ?? 0;
+  const mapName = session ? vetoMaps(session)[mapIndex] : undefined;
+  return { label: match.label, bestOf: match.bestOf, status: session?.started ? "between-maps" : "next",
+    map: mapName ? { number: mapIndex + 1, name: mapName } : null, score: match.score,
+    teams: [streamTeam(id, match.teamA, match.sourceA), streamTeam(id, match.teamB, match.sourceB)] };
 }
 
 function intermissionResultForStream(id: string, settings: TournamentSettings, matches: ResolvedMatch[], schedule: ReturnType<typeof buildTournamentSchedule>, stream: IntermissionStream): IntermissionResult | null {
@@ -74,39 +82,38 @@ function intermissionResultForStream(id: string, settings: TournamentSettings, m
     teams: [streamTeam(id, match.teamA, match.sourceA), streamTeam(id, match.teamB, match.sourceB)] };
 }
 
-export async function publicTournamentCountdowns(id: string, includeIntermission = false, stream?: IntermissionStream) {
+export async function publicTournamentCountdowns(id: string, includeIntermission = false, stream?: IntermissionStream, animated = false) {
   const [rows] = await getDbPool().execute<RowDataPacket[]>(`SELECT b.state, a.settings FROM event_brackets b
     JOIN event_tournament_admin a ON a.bracket_id = b.id WHERE b.id = ? AND b.published = 1 LIMIT 1`, [id]);
   if (!rows[0]) return null;
   const state = bracketStateSchema.parse(typeof rows[0].state === "string" ? JSON.parse(rows[0].state) : rows[0].state);
   const settings = tournamentSettings(rows[0].settings);
   const config = await tournamentScheduleConfig(settings);
-  const { matches } = resolveBracket(state);
+  const { matches, champion } = resolveBracket(state);
   const schedule = buildTournamentSchedule(state, config, matches, settings.matchStarts);
   const serverTime = Date.now();
   const countdowns = countdownTargets(state, settings, schedule, serverTime);
   if (!includeIntermission) return { ...countdowns, serverTime };
 
-  const match = stream ? intermissionMatchForStream(settings, matches, schedule, stream, serverTime)
+  const candidates = stream ? intermissionCandidates(settings, matches, schedule, stream, serverTime) : null;
+  const match = candidates ? candidates.selected
     : focusedMatch(settings, matches)?.match ?? matches.find((entry) => entry.id === countdowns.intermission?.matchId);
-  const session = match && settings.matches[match.id];
-  const active = match && session && !session.canceled && sameVetoTeams(session, match) ? session : null;
-  const betweenMaps = Boolean(active?.started);
-  const mapIndex = active?.mapScores?.length ?? 0;
-  const mapName = active ? vetoMaps(active)[mapIndex] : undefined;
+  const active = match ? activeSession(settings, match) : null;
+  const matchup = match ? intermissionMatchup(id, match, active) : null;
   const details: IntermissionDetails = {
     title: state.name, rehearsal: settings.rehearsal,
-    matchup: match ? {
-      label: match.label, bestOf: match.bestOf, status: betweenMaps ? "between-maps" : "next",
-      map: mapName ? { number: mapIndex + 1, name: mapName } : null, score: match.score,
-      teams: [streamTeam(id, match.teamA, match.sourceA), streamTeam(id, match.teamB, match.sourceB)],
-    } : null,
+    matchup,
     ...(stream ? { result: intermissionResultForStream(id, settings, matches, schedule, stream),
-      veto: active && active.expiresAt > serverTime ? vetoSummary(active) : null } : {}),
+      ...(!animated ? { veto: active && active.expiresAt > serverTime ? vetoSummary(active) : null } : {}) } : {}),
   };
+  if (animated && candidates) {
+    const next = candidates.scheduled.find((entry) => entry.id !== match?.id && !activeSession(settings, entry)?.started);
+    details.rotation = { next: matchup?.status === "next" ? matchup : next ? intermissionMatchup(id, next, activeSession(settings, next)) : null,
+      bracket: intermissionBracket(state, matches, champion) };
+  }
   const slot = match && [...schedule.friday, ...schedule.saturday].find((entry) => entry.matchId === match.id && entry.status !== "conditional");
   return { ...countdowns, serverTime, details,
-    intermission: !betweenMaps && slot ? { startsAt: slot.start, label: slot.teams.join(" vs "), matchId: slot.matchId } : null };
+    intermission: !active?.started && slot ? { startsAt: slot.start, label: slot.teams.join(" vs "), matchId: slot.matchId } : null };
 }
 
 export function sameVetoTeams(session: VetoMatch, match: ResolvedMatch) {

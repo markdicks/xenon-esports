@@ -3,7 +3,7 @@ import { intermissionStreams, type IntermissionStream } from "@/lib/stream-inter
 export type ObsScene = {
   slug: string;
   label: string;
-  kind: "starting" | "slate" | "intro" | "intermission" | "veto" | "result" | "bar" | "bracket" | "bracket-overview";
+  kind: "starting" | "slate" | "intro" | "intermission" | "animated-intermission" | "veto" | "result" | "bar" | "bracket" | "bracket-overview";
   description: string;
   stream?: IntermissionStream;
 };
@@ -22,7 +22,8 @@ const shared: ObsScene[] = [
 const matchScenes: ObsScene[] = [
   { slug: "match-intro", label: "Match Intro", kind: "intro", description: "Introduce the teams, round and series format." },
   { slug: "match-veto", label: "Match Veto", kind: "veto", description: "Show the assigned matchup’s veto progress and confirmed map order." },
-  { slug: "intermission", label: "Intermission", kind: "intermission", description: "Show who is playing and what comes next during the break." },
+  { slug: "intermission", label: "Intermission (Static)", kind: "intermission", description: "Hold on the assigned matchup, team logos and series score." },
+  { slug: "animated-intermission", label: "Intermission (Animated)", kind: "animated-intermission", description: "Cycle through this stream’s matchups and results, the tournament and bracket rounds." },
   { slug: "match-result", label: "Match Result", kind: "result", description: "Show the final series score and winning team." },
   { slug: "match-bar", label: "Gameplay Bar", kind: "bar", description: "A transparent lower strip with teams, map and series score." },
 ];

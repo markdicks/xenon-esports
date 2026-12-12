@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { AnimatedIntermission } from "@/components/brackets/AnimatedIntermission";
 import { ObsBroadcastScene } from "@/components/brackets/ObsBroadcastScene";
 import { obsScenes } from "@/lib/obs-scenes";
 
@@ -19,5 +20,8 @@ export async function generateMetadata({ params }: { params: Promise<{ scene: st
 }
 
 export default async function ScenePage({ params }: { params: Promise<{ scene: string }> }) {
-  return <ObsBroadcastScene scene={sceneInfo((await params).scene)} />;
+  const scene = sceneInfo((await params).scene);
+  return scene.kind === "animated-intermission" && scene.stream
+    ? <AnimatedIntermission stream={scene.stream} />
+    : <ObsBroadcastScene scene={scene} />;
 }

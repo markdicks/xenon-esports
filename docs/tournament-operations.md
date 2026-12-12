@@ -31,6 +31,7 @@ Both GitHub main branches were pulled. The website was at `a22b75b` and the bot 
 4. Match Intro, Intermission and Gameplay Bar follow the stream’s schedule lane automatically. Set **Stream 1 matchup** or **Stream 2 matchup** in Tournament Admin to pin a match with confirmed teams. Leave that assignment in place to take the **Match Result** scene after the series. In automatic mode Match Result shows the last scheduled completed match in that lane. Switch scenes in OBS and change assignments in Tournament Admin without replacing source URLs.
 5. Enable bracket viewing before going live. Anyone with a source link can view the published matchups and logos. Release the website routes before the bot dashboard update so the new library link opens correctly.
 6. **Stream 1 Match Veto** and **Stream 2 Match Veto** follow those same assignments. To hand a captain their private link manually, select the match in Tournament Admin and choose **Show captain veto links**. Copy the link for their team. The public OBS sources display veto progress and map order.
+7. Under each stream, **Intermission (Static)** holds on one matchup. **Intermission (Animated)** is a separate source that changes panels every 10 seconds and refreshes from the published tournament every five seconds. It shows the tournament, the stream’s current and next matchups, its latest result, and a different bracket page on each pass. It skips panels without data. Use the link for the matching stream to follow its lane or the staff assignment.
 
 ## Priorities after this phase
 

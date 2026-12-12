@@ -1,4 +1,5 @@
-import type { Entrant, ResolvedMatch } from "@/lib/bracket-contract";
+import { broadcastPages } from "@/lib/bracket-broadcast";
+import type { BracketState, Entrant, ResolvedMatch } from "@/lib/bracket-contract";
 import type { VetoSummary } from "@/lib/tournament-veto";
 
 export const intermissionStreams = ["1", "2"] as const;
@@ -31,7 +32,24 @@ export type IntermissionDetails = {
   matchup: IntermissionMatchup | null;
   result?: IntermissionResult | null;
   veto?: VetoSummary | null;
+  rotation?: { next: IntermissionMatchup | null; bracket: ReturnType<typeof intermissionBracket> };
 };
+
+export function intermissionBracket(state: BracketState, matches: ResolvedMatch[], champion: Entrant | null) {
+  const series = matches.filter((match) => match.needed && !match.autoAdvance);
+  const provisional = Boolean(state.checkInSeeding && !state.checkInSeeding.finalizedAt);
+  return {
+    format: state.format, finalBestOf: state.finalBestOf, provisional, champion: champion?.name ?? null,
+    teamCount: state.entrants.filter((team, index) => team && !state.withdrawnSeeds?.includes(index + 1)).length,
+    completedSeries: series.filter((match) => match.complete).length,
+    pages: broadcastPages(matches, state.format).map(({ heading, matches }) => ({ heading, matches: matches.map((match) => ({
+      id: match.id, label: match.label, bestOf: match.bestOf, score: match.score,
+      teams: [match.teamA?.name ?? match.sourceA, match.teamB?.name ?? match.sourceB] as const,
+      winner: match.winner ? match.winner.seed === match.teamA?.seed ? "a" as const : "b" as const : null,
+      status: match.walkover || match.withdrawal ? "Walkover" : match.autoAdvance ? "Bye" : match.complete ? "Final result" : null,
+    })) })),
+  };
+}
 
 export function streamTeam(id: string, team: Entrant | null, fallback: string) {
   if (!team) return { name: fallback, logoUrl: null };

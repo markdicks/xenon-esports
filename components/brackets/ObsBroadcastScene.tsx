@@ -9,7 +9,7 @@ import { formatCountdown, useStreamCountdown } from "./useStreamCountdown";
 
 type StreamTeam = IntermissionMatchup["teams"][number];
 
-function Team({ team, winner }: { team: StreamTeam; winner?: boolean }) {
+export function Team({ team, winner }: { team: StreamTeam; winner?: boolean }) {
   const [missing, setMissing] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -32,7 +32,7 @@ function Team({ team, winner }: { team: StreamTeam; winner?: boolean }) {
   </div>;
 }
 
-function SeriesScore({ match }: { match: IntermissionMatchup | IntermissionResult }) {
+export function SeriesScore({ match }: { match: IntermissionMatchup | IntermissionResult }) {
   const { a, b } = match.score;
   if (a === null && b === null) return <span className="obs-pack-score">VS</span>;
   return <span className="obs-pack-score" role="group" aria-label={`Series score. ${match.teams[0].name} ${a ?? "pending"}. ${match.teams[1].name} ${b ?? "pending"}.`}>
@@ -77,7 +77,7 @@ export function ObsBroadcastScene({ scene }: { scene: ObsScene }) {
     </div> : null}
   </main>;
 
-  const headline = kind === "intermission" && matchup?.status === "between-maps" ? "Between Maps" : label;
+  const headline = kind === "intermission" ? matchup?.status === "between-maps" ? "Between Maps" : "Intermission" : label;
   const showClock = (kind === "starting" || (kind === "intermission" && matchup?.status === "next")) && seconds !== null && seconds > 0;
   const waiting = kind === "result" ? "Waiting for a recorded result" : kind === "intro" || kind === "intermission" ? "Waiting for the next matchup" : null;
   const map = kind !== "result" ? matchup?.map : null;

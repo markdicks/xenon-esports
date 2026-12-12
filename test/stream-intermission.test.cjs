@@ -18,8 +18,12 @@ test("the OBS library exposes distinct, tournament-scoped sources for both strea
     assert.ok(urls.has(`/obs/${scene.slug}?tournament=${id}`));
   }
   assert.deepEqual(obsSceneGroups.slice(1).map((group) => group.scenes.map((scene) => scene.kind)), [
-    ["intro", "veto", "intermission", "result", "bar"], ["intro", "veto", "intermission", "result", "bar"],
+    ["intro", "veto", "intermission", "animated-intermission", "result", "bar"], ["intro", "veto", "intermission", "animated-intermission", "result", "bar"],
   ]);
+  for (const stream of ["1", "2"]) {
+    assert.ok(urls.has(`/obs/intermission-${stream}?tournament=${id}`));
+    assert.ok(urls.has(`/obs/animated-intermission-${stream}?tournament=${id}`));
+  }
 });
 
 test("broadcast logos require an exact entrant on an enabled bracket and use a private-data-free WebP response", async () => {

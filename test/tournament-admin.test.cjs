@@ -235,6 +235,58 @@ test("two published intermission sources follow separate lanes and accept staff 
   assert.equal(await stream("2"), null);
 });
 
+test("animated intermissions expose lane-specific matchups, corrected bracket results and only published data", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-11T16:15:00.000Z"));
+  const { service, storage, liveId: id, brackets, settings } = environment();
+  brackets.get(id).state.entrants.push("Echo", "Foxtrot", "Golf", "Hotel");
+  await service.adoptTournament(owner, id);
+  await service.editTournament(owner, id, { action: "sharing", enabled: true });
+  const { matches, schedule } = await service.tournamentDetail(owner, id);
+  const [running, next] = schedule.friday.filter((slot) => slot.lane === 1);
+  const other = schedule.friday.find((slot) => slot.lane === 2);
+  const match = matches.find((entry) => entry.id === running.matchId);
+  const saved = settings.get(id);
+  saved.intermissionMatches = { "1": match.id, "2": null };
+  saved.matches[match.id] = { id: match.id, label: match.label, bestOf: match.bestOf, started: true,
+    lobbyCode: "PRIVATE-LOBBY", generation: "private-generation", mapScores: [],
+    sides: [match.teamA, match.teamB].map((team) => ({ ...team, captain: owner.actorId, ready: true })) };
+
+  const route = load("app/api/brackets/[id]/countdowns/route.ts", { "@/lib/tournament-storage": storage });
+  const get = (query) => route.GET(new Request(`https://xenon.test/api/brackets/${id}/countdowns?${query}`), { params: Promise.resolve({ id }) });
+  const read = async (stream) => {
+    const response = await get(`view=animated-intermission&stream=${stream}`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    return (await response.json()).details;
+  };
+  const first = await read("1");
+  assert.equal(first.matchup.status, "between-maps");
+  assert.deepEqual(first.matchup.teams.map((team) => team.name), running.teams);
+  assert.match(first.matchup.teams[0].logoUrl, /team-logos/);
+  assert.deepEqual(first.rotation.next.teams.map((team) => team.name), next.teams);
+  assert.deepEqual((await read("2")).rotation.next.teams.map((team) => team.name), other.teams);
+  assert.equal(first.rotation.bracket.finalBestOf, 3);
+  assert.equal(first.rotation.bracket.teamCount, 8);
+  assert.doesNotMatch(JSON.stringify(first), /PRIVATE-LOBBY|private-generation|captain|222222222222222222/);
+  assert.equal((await get("view=animated-intermission")).status, 404);
+  assert.equal((await get("view=animated-intermission&stream=3")).status, 404);
+
+  const scores = brackets.get(id).state.scores;
+  scores[match.id] = { a: 1, b: 0 };
+  assert.equal((await read("1")).result.winner, "a");
+  scores[match.id] = { a: 0, b: 1 };
+  const corrected = await read("1");
+  assert.equal(corrected.matchup, null);
+  assert.equal(corrected.result.winner, "b");
+  const card = corrected.rotation.bracket.pages.flatMap((page) => page.matches).find((entry) => entry.id === match.id);
+  assert.deepEqual(card.score, { a: 0, b: 1 });
+  assert.equal(card.winner, "b");
+  assert.deepEqual(corrected.rotation.next.teams.map((team) => team.name), next.teams);
+  assert.equal((await (await get("view=intermission&stream=1")).json()).details.rotation, undefined);
+  await service.editTournament(owner, id, { action: "sharing", enabled: false });
+  assert.equal((await get("view=animated-intermission&stream=1")).status, 404);
+});
+
 test("manual captain links stay private while each OBS veto follows its own match", async (t) => {
   const previous = process.env.WEBSITE_BOT_TOKEN;
   process.env.WEBSITE_BOT_TOKEN = "test-veto-link-manual-only";
