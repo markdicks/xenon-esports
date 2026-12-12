@@ -6,7 +6,8 @@ import { valorantAgents, vetoAction, type CaptainPanel } from "@/lib/tournament-
 
 type Step = import("zod").infer<typeof vetoAction>;
 const read: Step = { action: "read" };
-const phaseTitle = { ready: "Confirm your team is active", ban: "Ban one map", rank: "Rank two maps", agents: "Ban two agents", complete: "Veto complete", playing: "Match in progress", canceled: "Veto closed" };
+const phaseTitle = { ready: "Confirm your team is active", ban: "Ban one map", rank: "Rank two maps", agents: "Ban two agents",
+  sides: "Choose your starting sides", complete: "Veto complete", playing: "Match in progress", canceled: "Veto closed" };
 
 function MapSelect({ label, name, options }: { label: string; name: string; options: readonly string[] }) {
   return <label className="veto-field">{label}<select name={name} defaultValue="" required><option value="" disabled>Choose an option</option>{options.map((option) => <option key={option}>{option}</option>)}</select></label>;
@@ -55,6 +56,7 @@ export function CaptainVeto({ view }: { view: "veto" | "room" }) {
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const sideMaps = panel?.match.mapOrder?.filter(({ pickedBy }) => pickedBy !== null && pickedBy !== panel.side) ?? [];
   const destination = panel && (panel.finished || panel.match.phase === "complete" || panel.match.phase === "playing") ? "room" : "veto";
   const nextPath = panel && destination !== view ? (destination === "room" ? "/match-room" : "/match-veto") : null;
 
@@ -107,7 +109,8 @@ export function CaptainVeto({ view }: { view: "veto" | "room" }) {
     const phase = panel.match.phase;
     const step = phase === "ban" ? { action: "ban", map: fields.get("first") }
       : phase === "rank" ? { action: "rank", maps: [fields.get("first"), fields.get("second")], agentVote: fields.get("agentVote") === "yes" }
-      : { action: "agents", agents: [fields.get("first"), fields.get("second")] };
+      : phase === "sides" ? { action: "sides", choices: Object.fromEntries(sideMaps.map(({ name }) => [name, fields.get(name)])) }
+        : { action: "agents", agents: [fields.get("first"), fields.get("second")] };
     const result = vetoAction.safeParse(step);
     if (!result.success) { setError(result.error.issues[0]?.message || "Complete your choices before submitting."); return; }
     void change(result.data);
@@ -121,7 +124,8 @@ export function CaptainVeto({ view }: { view: "veto" | "room" }) {
   const { match, side, availableMaps, lobbyCode, rehearsal, finished } = panel;
   const { phase, sides } = match;
   const own = sides[side];
-  const answered = phase === "ready" ? own.ready : phase === "ban" ? own.banned : phase === "rank" ? own.ranked : phase === "agents" ? own.agentsSubmitted : true;
+  const answered = phase === "ready" ? own.ready : phase === "ban" ? own.banned : phase === "rank" ? own.ranked
+    : phase === "agents" ? own.agentsSubmitted : phase === "sides" ? own.startingSidesSubmitted : true;
   const inRoom = view === "room";
   return <section className="veto-room">
     <p className="veto-brand">Xenon Esports · {rehearsal ? "Test tournament" : inRoom ? "VALORANT match room" : "VALORANT veto"}</p>
@@ -141,6 +145,18 @@ export function CaptainVeto({ view }: { view: "veto" | "room" }) {
           <button type="submit">{busy ? "Saving…" : phase === "ban" ? "Lock map ban" : phase === "rank" ? "Lock preferences and vote" : "Lock agent bans"}</button>
         </fieldset>
       </form> : null}
+      {!inRoom && !answered && phase === "sides" ? <form onSubmit={submit} key="sides">
+        <fieldset disabled={busy}>
+          <p>Choose whether to start on attack or defend on each map picked by the other team.</p>
+          {sideMaps.map(({ name }) => <label key={name} className="veto-field">Starting side on {name}
+            <select name={name} defaultValue="" required>
+              <option value="" disabled>Choose a starting side</option>
+              <option value="attack">Attack</option><option value="defend">Defend</option>
+            </select>
+          </label>)}
+          <button type="submit">{busy ? "Saving…" : "Lock starting sides"}</button>
+        </fieldset>
+      </form> : null}
       {inRoom && !finished ? lobbyCode ? <LobbyCode key={lobbyCode} code={lobbyCode} /> : <p role="status">Your match is ready. The lobby code will appear here once the organiser shares it.</p> : null}
     </section>
     <div className="veto-teams">{sides.map((team, index) => <article key={index}><strong>{team.name}</strong><span>{team.ready ? "Active" : "Waiting for captain"}</span></article>)}</div>
@@ -149,6 +165,11 @@ export function CaptainVeto({ view }: { view: "veto" | "room" }) {
         <span>Map banned · {team.ban}</span>{team.picks ? <span>Preferences · {team.picks.join(" → ")}</span> : null}
         {team.agents ? <span>Agent bans · {team.agents.join(", ")}</span> : null}</article>)}</div>
       {match.maps.length ? <p>Map order · <strong>{match.maps.join(" → ")}</strong></p> : null}
+      {match.mapOrder?.some(({ attack }) => attack) ? <ul className="veto-starting-sides" aria-label="Starting sides by map">
+        {match.mapOrder.map(({ name, attack, defend, pickedBy }) => <li key={name}>
+          <strong>{name}</strong> {pickedBy === null ? "· Decider · Confirm sides with the organiser" : `· Attack: ${attack} · Defend: ${defend}`}
+        </li>)}
+      </ul> : null}
       {match.agentBanEnabled === false ? <p>Standard agent selection in-game.</p> : null}
     </section> : null}
   </section>;

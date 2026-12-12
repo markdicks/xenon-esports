@@ -41,7 +41,7 @@ export function SeriesScore({ match }: { match: IntermissionMatchup | Intermissi
 }
 
 const vetoPhaseLabel = { ready: "Waiting for captains", ban: "Map bans", rank: "Map preferences", agents: "Agent bans",
-  complete: "Veto complete", playing: "Map order confirmed", canceled: "Veto closed" };
+  sides: "Choosing starting sides", complete: "Veto complete", playing: "Map order confirmed", canceled: "Veto closed" };
 
 function VetoProgress({ veto }: { veto?: VetoSummary | null }) {
   if (!veto) return <p className="obs-pack-round">Waiting for the match veto</p>;
@@ -53,7 +53,10 @@ function VetoProgress({ veto }: { veto?: VetoSummary | null }) {
       {side.picks ? <span>Preferences {side.picks.join(" → ")}</span> : side.ranked ? <span>Preferences submitted</span> : null}
       {side.agents ? <span>Agent bans {side.agents.join(" · ")}</span> : side.agentsSubmitted ? <span>Agent bans submitted</span> : null}
     </li>)}</ul>
-    {veto.maps.length ? <ol className="obs-pack-veto-maps" aria-label="Map order">{veto.maps.map((map) => <li key={map}>{map}</li>)}</ol> : null}
+    {veto.maps.length ? <ol className="obs-pack-veto-maps" aria-label="Map order">{veto.maps.map((map, index) => {
+      const sides = veto.mapOrder?.[index];
+      return <li key={map}>{map}{sides?.attack ? <small>{sides.attack} ATK · {sides.defend} DEF</small> : null}</li>;
+    })}</ol> : null}
   </section>;
 }
 

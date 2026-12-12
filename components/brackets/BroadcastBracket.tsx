@@ -21,7 +21,8 @@ function MatchCard({ match }: { match: ResolvedMatch }) {
   </article>;
 }
 
-const vetoHeadlines = { ready: "Match starting soon", ban: "Map bans", rank: "Map preferences", agents: "Agent bans", complete: "Veto complete", playing: "Match underway", canceled: "Veto closed" };
+const vetoHeadlines = { ready: "Match starting soon", ban: "Map bans", rank: "Map preferences", agents: "Agent bans",
+  sides: "Choosing starting sides", complete: "Veto complete", playing: "Match underway", canceled: "Veto closed" };
 
 function BroadcastVeto({ match, rehearsal }: { match: VetoSummary; rehearsal: boolean }) {
   return <section className="obs-board obs-veto" aria-label="Match veto preview">
@@ -32,7 +33,10 @@ function BroadcastVeto({ match, rehearsal }: { match: VetoSummary; rehearsal: bo
       {team.picks ? <p>Preferences <strong>{team.picks.join(" → ")}</strong></p> : match.phase === "rank" && team.ranked ? <p>Preferences locked</p> : null}
       {team.agents ? <p>Agent bans <strong>{team.agents.join(" · ")}</strong></p> : match.phase === "agents" && team.agentsSubmitted ? <p>Agent bans locked</p> : null}
     </article>)}</div>
-    {match.maps.length ? <div className="obs-veto-maps"><span>Map order</span><ol>{match.maps.map((name) => <li key={name}>{name}</li>)}</ol>
+    {match.maps.length ? <div className="obs-veto-maps"><span>Map order</span><ol>{match.maps.map((name, index) => {
+      const sides = match.mapOrder?.[index];
+      return <li key={name}>{name}{sides?.attack ? <small>{sides.attack} ATK · {sides.defend} DEF</small> : null}</li>;
+    })}</ol>
       {match.agentBanEnabled === false ? <span>Standard agent selection</span> : match.agentBanEnabled ? <span>Agent bans enabled</span> : null}</div> : null}
   </section>;
 }

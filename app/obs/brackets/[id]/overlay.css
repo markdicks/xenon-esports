@@ -27,6 +27,7 @@
 .obs-veto-maps ol { display: flex; flex-wrap: wrap; gap: .4em; counter-reset: map; }
 .obs-veto-maps li { border-radius: .3em; background: #3f2441; padding: .3em .55em; counter-increment: map; list-style: none; }
 .obs-veto-maps li::before { content: counter(map) '. '; color: #f3a2ce; }
+.obs-veto-maps small { display: block; color: #ebd6eb; overflow-wrap: anywhere; }
 .obs-previous { display: grid; gap: .2em; padding: .55em .75em; border-radius: .5em; font-size: .76em; overflow-wrap: anywhere; }
 @media (max-width: 540px) and (orientation: portrait) { .obs-matches { grid-template-columns: 1fr; } }
 @media (max-height: 420px) and (orientation: landscape) {

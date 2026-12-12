@@ -105,6 +105,7 @@
 .obs-pack-veto-maps { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em; counter-reset: veto-map; }
 .obs-pack-veto-maps li { padding: .28em .52em; background: #151015; border: 1px solid var(--obs-pack-accent); counter-increment: veto-map; }
 .obs-pack-veto-maps li::before { content: counter(veto-map) " · "; color: var(--obs-pack-accent); }
+.obs-pack-veto-maps small { display: block; color: #e4dce0; overflow-wrap: anywhere; }
 .obs-overlay--bracket.obs-pack-frame { --obs-green: var(--obs-pack-accent); }
 
 html:has(.obs-pack-bar), body:has(.obs-pack-bar) { overflow: hidden; background: transparent; }
