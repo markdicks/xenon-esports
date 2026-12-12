@@ -1,6 +1,6 @@
 .veto-page{min-height:100svh;background:radial-gradient(ellipse at top right,#32142c,#100d19 42%,#080910 82%);color:#f8f6ff;padding:clamp(1rem,4vw,3rem);display:grid;place-items:start center}
 .veto-room{width:min(100%,50rem);display:grid;gap:1rem;margin-top:clamp(1rem,4vh,3rem)}
-.veto-room h1{font-size:clamp(2.3rem,6.5vw,4.5rem);line-height:1;font-weight:900;letter-spacing:-.035em}
+.veto-room h1{font-size:clamp(2.3rem,6.5vw,4.5rem);line-height:1;font-weight:900;letter-spacing:-.035em;overflow-wrap:anywhere}
 .veto-room h2{font-size:clamp(1.25rem,4vw,1.7rem);font-weight:800}
 .veto-brand{font-size:.8rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#f7a2cf}
 .veto-body,.veto-room small{color:#d2c6df}

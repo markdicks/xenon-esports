@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { valorantAgents, vetoAction, type CaptainPanel } from "@/lib/tournament-veto";
 
@@ -45,13 +46,17 @@ async function call(token: string, step: Step, signal?: AbortSignal) {
   return result as CaptainPanel;
 }
 
-export function CaptainVeto() {
+export function CaptainVeto({ view }: { view: "veto" | "room" }) {
+  const router = useRouter();
   const token = useRef("");
   const writing = useRef(false);
   const version = useRef(0);
   const [panel, setPanel] = useState<CaptainPanel | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const destination = panel && (panel.finished || panel.match.phase === "complete" || panel.match.phase === "playing") ? "room" : "veto";
+  const nextPath = panel && destination !== view ? (destination === "room" ? "/match-room" : "/match-veto") : null;
 
   useEffect(() => {
     token.current = location.hash.slice(1);
@@ -63,11 +68,14 @@ export function CaptainVeto() {
       const requestVersion = version.current;
       try {
         const next = await call(token.current, read, AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]));
-        if (!controller.signal.aborted && version.current === requestVersion) setPanel(next);
+        if (!controller.signal.aborted && version.current === requestVersion) {
+          setPanel(next);
+          setLoadError("");
+        }
       } catch (failure) {
         if (!controller.signal.aborted && version.current === requestVersion) {
           if ((failure as { status?: number }).status === 404) setPanel(null);
-          setError(failure instanceof Error ? failure.message : "Could not load the match room.");
+          setLoadError(failure instanceof Error ? failure.message : "Could not load the match room.");
         }
       } finally { pending = false; }
     }
@@ -77,10 +85,17 @@ export function CaptainVeto() {
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, []);
 
+  useEffect(() => {
+    if (nextPath) router.replace(`${nextPath}${location.search}${location.hash}`);
+  }, [nextPath, router]);
+
   async function change(step: Step) {
     if (writing.current) return;
     writing.current = true; version.current++; setBusy(true); setError("");
-    try { setPanel(await call(token.current, step, AbortSignal.timeout(8000))); }
+    try {
+      setPanel(await call(token.current, step, AbortSignal.timeout(8000)));
+      setLoadError("");
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : "Could not submit your choice. Check your selection and try again."); }
     finally { writing.current = false; setBusy(false); }
   }
@@ -98,22 +113,27 @@ export function CaptainVeto() {
     void change(result.data);
   }
 
-  if (!panel) return <section className="veto-room"><p className="veto-brand">Xenon Esports</p><h1>Captain match room</h1><p role="status">{error || "Opening your match…"}</p></section>;
+  if (!panel || nextPath) return <section className="veto-room">
+    <p className="veto-brand">Xenon Esports</p>
+    <h1>{view === "veto" && panel ? "Veto complete" : "Captain match room"}</h1>
+    <p role="status">{loadError || (view === "room" && panel ? "Opening the veto…" : "Opening your match room…")}</p>
+  </section>;
   const { match, side, availableMaps, lobbyCode, rehearsal, finished } = panel;
   const { phase, sides } = match;
   const own = sides[side];
   const answered = phase === "ready" ? own.ready : phase === "ban" ? own.banned : phase === "rank" ? own.ranked : phase === "agents" ? own.agentsSubmitted : true;
-  const vetoDone = phase === "complete" || phase === "playing";
+  const inRoom = view === "room";
   return <section className="veto-room">
-    <p className="veto-brand">Xenon Esports · {rehearsal ? "Test tournament" : "VALORANT match room"}</p>
-    <h1>{match.label}</h1><p className="veto-body">Best of {match.bestOf} · You’re representing <strong>{own.name}</strong></p>
+    <p className="veto-brand">Xenon Esports · {rehearsal ? "Test tournament" : inRoom ? "VALORANT match room" : "VALORANT veto"}</p>
+    <h1>{inRoom ? sides.map((team) => team.name).join(" vs. ") : match.label}</h1>
+    <p className="veto-body">{inRoom ? `${match.label} · ` : ""}Best of {match.bestOf} · You’re representing <strong>{own.name}</strong></p>
     <section className="veto-stage" aria-labelledby="veto-stage-title">
-      <h2 id="veto-stage-title">{finished ? "Result recorded" : vetoDone && lobbyCode ? "Join the lobby" : phaseTitle[phase]}</h2>
-      {error ? <p className="veto-error" role="alert">{error}</p> : null}
+      <h2 id="veto-stage-title">{finished ? "Result recorded" : inRoom && lobbyCode ? "Join the lobby" : phaseTitle[phase]}</h2>
+      {error || loadError ? <p className="veto-error" role="alert">{error || loadError}</p> : null}
       {finished ? <p>Thanks for playing. The result is on the tournament bracket.</p> : null}
-      {!finished && !answered && phase === "ready" ? <button disabled={busy} onClick={() => void change({ action: "ready" })}>Confirm active</button> : null}
-      {!finished && !vetoDone && answered && phase !== "canceled" ? <p role="status">Your response is saved. Waiting for the other captain.</p> : null}
-      {!finished && !answered && (phase === "ban" || phase === "rank" || phase === "agents") ? <form onSubmit={submit} key={phase}>
+      {!inRoom && !answered && phase === "ready" ? <button disabled={busy} onClick={() => void change({ action: "ready" })}>Confirm active</button> : null}
+      {!inRoom && answered && phase !== "canceled" ? <p role="status">Your response is saved. Waiting for the other captain.</p> : null}
+      {!inRoom && !answered && (phase === "ban" || phase === "rank" || phase === "agents") ? <form onSubmit={submit} key={phase}>
         <fieldset disabled={busy}>
           <MapSelect label={phase === "ban" ? "Map to ban" : phase === "rank" ? "First-choice map" : "First agent to ban"} name="first" options={phase === "agents" ? valorantAgents : availableMaps} />
           {phase !== "ban" ? <MapSelect label={phase === "rank" ? "Second-choice map" : "Second agent to ban"} name="second" options={phase === "agents" ? valorantAgents : availableMaps} /> : null}
@@ -121,7 +141,7 @@ export function CaptainVeto() {
           <button type="submit">{busy ? "Saving…" : phase === "ban" ? "Lock map ban" : phase === "rank" ? "Lock preferences and vote" : "Lock agent bans"}</button>
         </fieldset>
       </form> : null}
-      {vetoDone && !finished ? lobbyCode ? <LobbyCode key={lobbyCode} code={lobbyCode} /> : <p role="status">Waiting for the organiser to save the lobby code. It will appear here automatically.</p> : null}
+      {inRoom && !finished ? lobbyCode ? <LobbyCode key={lobbyCode} code={lobbyCode} /> : <p role="status">Your match is ready. The lobby code will appear here once the organiser shares it.</p> : null}
     </section>
     <div className="veto-teams">{sides.map((team, index) => <article key={index}><strong>{team.name}</strong><span>{team.ready ? "Active" : "Waiting for captain"}</span></article>)}</div>
     {sides.some((team) => team.ban) ? <section className="veto-summary"><h2>Veto review</h2>
