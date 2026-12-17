@@ -93,7 +93,7 @@ export default async function NewsArticlePage({ params }: Props) {
 
           {event ? (
             <section className="mt-9 space-y-4 rounded-lg border border-white/12 bg-white/[0.04] p-5 sm:p-6" aria-labelledby="article-event">
-              <h2 id="article-event" className="font-display text-2xl font-black text-white">Take part in the Valorant event</h2>
+              <h2 id="article-event" className="font-display text-2xl font-black text-white">Follow the Valorant tournament</h2>
               <ValorantEventActions event={event} showResults />
               <AwarenessBadge partner={collaborators[0]} />
             </section>

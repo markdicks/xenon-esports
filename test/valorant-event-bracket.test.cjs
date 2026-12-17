@@ -54,13 +54,13 @@ test("the event page redirects during play and renders the recorded overview aft
   const state = { name: "Test final", format: "single", entrants: ["Alpha", "Bravo"], finalBestOf: 3, roundBestOf: 1, scores: { u1m1: { a: 0, b: 2 } } };
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const redirect = (href) => { throw Object.assign(new Error("Redirect"), { href }); };
-  const page = (data) => load("app/events/valorant/page.tsx", {
+  const page = (data, signupStatus = signup) => load("app/events/valorant/page.tsx", {
     "next/link": { __esModule: true, default: anchor }, "next/navigation": { redirect }, "@/components/ui/Button": { Button: anchor },
     "@/components/layout/Navbar": { Navbar: () => null }, "@/components/layout/Footer": { Footer: () => null },
     "@/components/collaborations/CollaborationHero": { CollaborationHero: ({ children }) => children },
     "@/components/collaborations/EventCollaborators": { EventCollaborators: () => null },
     "@/lib/community-events": { publicCommunityEvent: async () => event },
-    "@/lib/valorant-teams": { publicTeamSignupStatus: async () => signup },
+    "@/lib/valorant-teams": { publicTeamSignupStatus: async () => signupStatus },
     "@/lib/valorant-event-bracket": service({ [officialId]: data }),
   }).default();
 
@@ -70,5 +70,7 @@ test("the event page redirects during play and renders the recorded overview aft
   assert.match(recap, /Bravo won 2–0/);
   assert.match(recap, /Runner-up.*Alpha/);
   assert.match(recap, /View full bracket/);
-  assert.doesNotMatch(recap, /5v5 signup details/);
+  assert.doesNotMatch(recap, /\/events\/valorant\/(signup|pre-show)/);
+  assert.doesNotMatch(renderToStaticMarkup(await page(null)), /\/events\/valorant\/(signup|pre-show)/);
+  assert.match(renderToStaticMarkup(await page(null, { ...signup, open: true })), /href="\/events\/valorant\/signup">Sign up for the 5v5/);
 });

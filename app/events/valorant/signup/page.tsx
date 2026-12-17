@@ -31,7 +31,6 @@ export default async function ValorantTeamSignupPage() {
           : <>{deadline ? <p className="mt-2 text-steel">Team registration {signup.open ? "closes" : "closed"} {deadline}.</p> : null}
             <p className="mt-3 leading-7 text-steel">Use the same form for solo entries and teams with up to five starters and one optional substitute.</p></>}
         <p className="mt-2 text-sm leading-6 text-steel">Playing solo? Organisers can group solo players into teams or fill open starter spots. Keep your reference to update optional details later.</p>
-        <p className="mt-2 text-sm leading-6 text-steel">Looking for the showcase? <Link href="/events/valorant/pre-show" className="font-bold text-ion underline underline-offset-4">View the separate 1v1 pre-show</Link>.</p>
         {checkIn.closesAt ? <p className="mt-3 leading-7 text-steel">
           {checkIn.onTimeClosesAt ? <>On-time captain check-in ends {valorantScheduleTime(checkIn.onTimeClosesAt)}. Late check-in ends {valorantScheduleTime(checkIn.closesAt)}.</> : <>Captain check-in closes {valorantScheduleTime(checkIn.closesAt)}.</>}{" "}
           {checkIn.opensAt ? <>Use <code>/tournament-check-in</code> in Xenon Discord from {valorantScheduleTime(checkIn.opensAt)}.</> : "The opening time will be announced."}

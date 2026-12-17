@@ -16,7 +16,6 @@ export default async function ValorantVotePage() {
     <h1 className="mt-4 font-display text-4xl font-black leading-tight text-white sm:text-6xl">You decide what we play.</h1>
     <p className="mt-5 text-lg leading-8 text-steel">2v2 Skirmish or 5v5 Standard? Share your preference for the main event. Dates and the final format are not confirmed.</p>
     <ValorantPoll initial={event} />
-    <div className="mt-10 border-t border-white/10 pt-7"><p className="text-sm leading-7 text-steel">Looking for the separate six-player 1v1 showcase?</p><Link href="/events/valorant/pre-show" className="mt-2 inline-flex min-h-11 items-center font-bold text-ion hover:underline">Register pre-show interest</Link></div>
     <EventCollaborators eventId={event.id} />
   </div></section><Footer /></main>;
 }

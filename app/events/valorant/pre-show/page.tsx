@@ -19,7 +19,6 @@ export default async function PreShowPage() {
     <p className="mt-5 text-lg leading-8 text-steel">Put your name forward for the 1v1 showcase. Organisers will select six players from the people who register interest.</p>
     <p className="mt-4 leading-7 text-steel">Selected players can check in using <code>/preshow-check-in</code> in Xenon Discord on Saturday, 12 December, from <time dateTime={preShowCheckInOpensAt}>13:00</time> to <time dateTime={preShowCheckInClosesAt}>13:30</time> SAST. The bot shows your game time after check-in.</p>
     <p className="mt-2 leading-7 text-steel">Game 1 starts at <time dateTime={preShowFirstGameAt}>14:15 SAST</time>. Each game is scheduled for {preShowGameMinutes} minutes.</p>
-    <p className="mt-5 leading-7 text-steel">To enter the main tournament, <Link href="/events/valorant/signup" className="font-bold text-ion underline underline-offset-4">sign up for the 5v5 as a solo player or team</Link>.</p>
     <PreShowForm initial={event} />
     <EventCollaborators eventId={event.id} />
   </div></section><Footer /></main>;

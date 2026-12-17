@@ -6,9 +6,10 @@ import { isEditorialReview, newsDate, visibleNews } from "@/data/news";
 import { opportunityHref } from "@/data/recruitment-opportunities";
 import type { PublicEvent } from "@/lib/community-contract";
 import { visibleOpportunities } from "@/lib/recruitment-opportunities";
+import { publicValorantEventBracket } from "@/lib/valorant-event-bracket";
 
 export async function CommunityProgress({ valorantEvent }: { valorantEvent: Promise<PublicEvent> }) {
-  const valorant = await valorantEvent;
+  const [valorant, bracket] = await Promise.all([valorantEvent, publicValorantEventBracket()]);
   const rosters = visibleOpportunities().filter(({ id }) => id === "rocket-league-roster" || id === "valorant-roster");
 
   return (
@@ -29,9 +30,9 @@ export async function CommunityProgress({ valorantEvent }: { valorantEvent: Prom
             <div className="grid gap-5 lg:grid-cols-2 lg:items-end">
               <div>
                 <h3 className="font-display text-xl font-black text-white">Xenon x PPP Valorant 5v5</h3>
-                <p className="mt-2 text-sm leading-6 text-steel">Enter the 5v5 tournament solo or with up to five starters. The six-player 1v1 pre-show has its own interest form.</p>
+                <p className="mt-2 text-sm leading-6 text-steel">{bracket?.result ? `${bracket.result.champion} won the 5v5 tournament.` : "Follow the 5v5 tournament for match times and results."}</p>
               </div>
-              <ValorantEventActions event={valorant} />
+              <ValorantEventActions event={valorant} bracket={bracket} />
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/10 pt-4">
               <AwarenessBadge partner={collaborators[0]} />

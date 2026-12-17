@@ -72,7 +72,7 @@ test("roster CTAs point to the existing interest form using only supported inter
   }
 });
 
-test("Valorant news distinguishes 5v5 signup from 1v1 interest and retains recorded results", () => {
+test("Valorant promotion points to the bracket or event and retains recorded format votes", () => {
   const { defaultEvents, valorantEventId } = load("lib/community-contract.ts");
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const { ValorantEventActions } = load("components/events/ValorantEventActions.tsx", {
@@ -80,15 +80,19 @@ test("Valorant news distinguishes 5v5 signup from 1v1 interest and retains recor
   });
   const event = { id: valorantEventId, available: true, settings: { ...defaultEvents[valorantEventId].settings, pollOpen: true, registrationOpen: true },
     results: { total: 13, votes: { "skirmish-2v2": 3, "standard-5v5": 10 } } };
-  const html = (overrides = {}) => renderToStaticMarkup(createElement(ValorantEventActions, { event: { ...event, ...overrides }, showResults: true }));
-  assert.match(html(), /href="\/events\/valorant\/signup">5v5 signup details/);
+  const html = (overrides = {}, bracket = null) => renderToStaticMarkup(createElement(ValorantEventActions, { event: { ...event, ...overrides }, bracket, showResults: true }));
   assert.match(html(), /href="\/events\/valorant\/vote">Vote on the format/);
-  assert.match(html(), /href="\/events\/valorant\/pre-show">Register 1v1 pre-show interest/);
+  assert.doesNotMatch(html(), /\/events\/valorant\/(signup|pre-show)/);
   const closed = html({ settings: { ...event.settings, status: "closed" } });
-  assert.doesNotMatch(closed, /Vote on the format|Register 1v1 pre-show interest/);
-  assert.match(closed, /href="\/events\/valorant\/pre-show">1v1 pre-show details/);
+  assert.doesNotMatch(closed, /Vote on the format|\/events\/valorant\/(signup|pre-show)/);
   assert.match(closed, /3 votes/);
   assert.match(closed, /10 votes/);
   assert.match(closed, /href="\/events\/valorant">Event details/);
-  assert.doesNotMatch(html({ available: false }), /0 votes|3 votes|10 votes|Vote on the format|Register 1v1 pre-show interest/);
+  assert.doesNotMatch(html({ available: false }), /0 votes|3 votes|10 votes|Vote on the format|\/events\/valorant\/(signup|pre-show)/);
+
+  const bracket = { href: "/brackets/0123456789abcdef01234567", result: null };
+  const live = html({}, bracket);
+  assert.match(live, /href="\/brackets\/0123456789abcdef01234567">View tournament bracket/);
+  assert.doesNotMatch(live, /Vote on the format|\/events\/valorant\/(signup|pre-show)/);
+  assert.match(html({}, { ...bracket, result: { champion: "Bravo" } }), /href="\/events\/valorant">Tournament recap/);
 });
