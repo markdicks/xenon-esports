@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { PageIntro } from "@/components/layout/PageIntro";
-import { rocketLeagueRosters } from "@/data/competitive";
 
 export const metadata: Metadata = {
   title: "Teams | Xenon Esports",
@@ -13,8 +13,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function TeamsPage() {
-  if (process.env.NODE_ENV !== "development") notFound();
+export default async function TeamsPage() {
+  const { rocketLeagueRosters } = process.env.NODE_ENV === "development"
+    ? await import("./rosters")
+    : notFound();
 
   return (
     <main className="xenon-shell min-h-screen">
@@ -35,8 +37,30 @@ export default function TeamsPage() {
                 <div className="mt-6 border-t border-white/10 pt-5">
                   <h4 className="text-sm font-semibold text-white">Players</h4>
                   {roster.players.length ? (
-                    <ul className="mt-2 grid gap-2 text-steel sm:grid-cols-2">
-                      {roster.players.map((player) => <li key={player}>{player}</li>)}
+                    <ul className="mt-3 grid gap-3 xl:grid-cols-2">
+                      {roster.players.map(({ name, role, avatar, socials }) => (
+                        <li key={name} className="min-w-0 rounded-md border border-white/10 bg-white/[0.04] px-3 pt-3">
+                          <div className="flex items-center gap-3 pb-3">
+                            {avatar ? <Image src={avatar} alt="" width={48} height={48}
+                              className="h-12 w-12 shrink-0 rounded-md object-cover" /> : null}
+                            <div className="min-w-0">
+                              <h5 className="break-words font-semibold text-white">{name}</h5>
+                              {role ? <p className="mt-0.5 text-sm text-volt">{role}</p> : null}
+                            </div>
+                          </div>
+                          {socials?.length ? (
+                            <ul className="flex flex-wrap gap-x-4 border-t border-white/10">
+                              {socials.map(({ platform, url }) => (
+                                <li key={platform}>
+                                  <a href={url} aria-label={`${name} on ${platform}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-ion hover:underline">
+                                    {platform}
+                                  </a>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </li>
+                      ))}
                     </ul>
                   ) : <p className="mt-2 text-sm text-steel">Player names will be announced soon.</p>}
                 </div>
