@@ -51,3 +51,37 @@ test("Teams preview keeps the saved player order and includes only an active lin
   team.status = "deleting";
   assert.deepEqual((await getTeamRosters(guildId)).map(({ id }) => id), ["main-roster", "second-roster"]);
 });
+
+test("linked team staff display Discord nicknames and keep player data when the directory is unavailable", async (t) => {
+  const guildId = "100000000000000001";
+  const previous = { DISCORD_BOT_URL: process.env.DISCORD_BOT_URL, WEBSITE_BOT_TOKEN: process.env.WEBSITE_BOT_TOKEN };
+  process.env.DISCORD_BOT_URL = "https://bot.example";
+  process.env.WEBSITE_BOT_TOKEN = "staff-preview-test";
+  t.after(() => { for (const [key, value] of Object.entries(previous)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  } });
+  let available = true;
+  const fetch = t.mock.method(global, "fetch", async (url, options) => {
+    assert.equal(String(url), "https://bot.example/api/website/team-staff");
+    assert.equal(options.headers.Authorization, "Bearer staff-preview-test");
+    return available ? Response.json({ guildId, rosters: { "main-roster": { coaches: ["Coach XE"], managers: ["Dedicated", "Shared Manager"] } } })
+      : new Response(null, { status: 503 });
+  });
+  const { getTeamRosters } = load("app/teams/rosters.ts", {
+    "./_assets/laxiinho.png": { default: null },
+    "@/lib/discord-roster": {},
+    "@/lib/discord-management": { getManagementConfig: async () => ({ config: { pillars: [{
+      key: "competitive", staffRoles: { coaches: ["100000000000000002"], managers: ["100000000000000003"] },
+      teams: [{ websiteRoster: "main-roster", status: "active", name: "Conspiracy", players: [{ name: "Laxiinho", socials: [] }],
+        staffRoles: { coaches: [], managers: ["100000000000000004"] } }],
+    }] } }) },
+  });
+  let [roster] = await getTeamRosters(guildId);
+  assert.deepEqual(roster.staff, [{ role: "Coach", name: "Coach XE" }, { role: "Team manager", name: "Dedicated, Shared Manager" }]);
+  assert.equal(fetch.mock.calls.length, 1);
+  available = false;
+  [roster] = await getTeamRosters(guildId);
+  assert.equal(roster.staff[0].name, "Discord names temporarily unavailable");
+  assert.equal(roster.players[0].name, "Laxiinho");
+});

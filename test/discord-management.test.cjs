@@ -99,6 +99,24 @@ test("competitive team storage supports separate quotas and rejects teams outsid
   saved.pillars[0].teams = saved.pillars[2].teams; delete saved.pillars[2].teams; assert.equal(managementSchema.safeParse(saved).success, false);
 });
 
+test("shared and team-specific staff roles use distinct Discord IDs within each position", () => {
+  const { managementSchema } = loadTypeScript("lib/discord-management.ts");
+  const saved = structuredClone(config);
+  const coach = "100000000000000001", manager = "100000000000000002";
+  saved.pillars[2].staffRoles = { coaches: [coach], managers: [manager] };
+  saved.pillars[2].teams = [{
+    id: "0899fdb8-5e85-45fb-b399-5d77523f8300", name: "Conspiracy", categoryId: null, status: "creating",
+    roles: [{ id: "222222222222222222", name: "Conspiracy", permissions: ["ViewChannel"] }],
+    pendingChannels: [], staffRoles: { coaches: [coach], managers: [] },
+  }];
+  assert.equal(managementSchema.safeParse(saved).success, true);
+  saved.pillars[2].staffRoles.managers.push(manager);
+  assert.equal(managementSchema.safeParse(saved).success, false);
+  saved.pillars[2].staffRoles.managers.pop();
+  saved.pillars[0].staffRoles = { coaches: [], managers: [] };
+  assert.equal(managementSchema.safeParse(saved).success, false);
+});
+
 test("player cards require unique Discord IDs, matching social platforms and a fixed square WebP", async () => {
   const sharp = require("sharp");
   const { managementSchema } = loadTypeScript("lib/discord-management.ts");
