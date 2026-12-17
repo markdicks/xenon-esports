@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { normalizeConfigValue } from "@/lib/site-config-validation";
 
-export const websiteRosterSlots = ["main-roster", "second-roster"] as const;
+export const competitiveTeamLimit = 10;
+export const websiteRosterSlots = ["main-roster", "second-roster", "valorant-roster"] as const;
 const platforms = ["youtube", "twitch", "tiktok", "instagram"] as const;
 const label = (maximum: number) => z.string().trim().min(1).max(maximum).refine((value) => !/[\x00-\x1f\x7f]/.test(value));
 const base64 = z.string().min(4).max(20_000).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/);

@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 import { getDbPool } from "@/lib/db";
 import { availabilityTeamsSchema } from "@/lib/availability-contract";
-import { teamPlayersSchema, websiteRosterSlots } from "@/lib/team-roster-contract";
+import { competitiveTeamLimit, teamPlayersSchema, websiteRosterSlots } from "@/lib/team-roster-contract";
 
 const id = z.string().regex(/^\d{17,20}$/);
 const pillarKeys = ["content", "operations", "competitive", "creators", "community", "staff"] as const;
@@ -42,7 +42,7 @@ const pillarSchema = z.object({
       (entries) => new Set(entries.map((entry) => `${entry.channelId}:${entry.roleId}`)).size === entries.length,
     ).default([]),
     leadAccessPending: z.boolean().default(false),
-    teams: z.array(teamSchema).max(3).optional(),
+    teams: z.array(teamSchema).max(competitiveTeamLimit).optional(),
 }).strict().refine((pillar) => (!pillar.teams?.length || pillar.key === "competitive")
   && new Set(pillar.teams?.map((team) => team.id)).size === (pillar.teams?.length || 0)
   && new Set(pillar.teams?.map((team) => team.categoryId).filter(Boolean)).size === (pillar.teams?.filter((team) => team.categoryId).length || 0)

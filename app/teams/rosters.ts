@@ -6,22 +6,22 @@ import laxiinhoAvatar from "./_assets/laxiinho.png";
 
 const platformNames = { youtube: "YouTube", twitch: "Twitch", tiktok: "TikTok", instagram: "Instagram" } as const;
 
-type RocketLeaguePlayer = {
+type TeamPlayer = {
   name: string;
   role?: string;
   avatar?: StaticImageData | string;
   socials?: readonly { platform: typeof platformNames[keyof typeof platformNames]; url: string }[];
 };
 
-export type RocketLeagueRoster = {
+export type TeamRoster = {
   id: typeof websiteRosterSlots[number];
   name: string;
-  description: string;
-  players: readonly RocketLeaguePlayer[];
+  description?: string;
+  players: readonly TeamPlayer[];
   staff: readonly { role: string; name?: string }[];
 };
 
-const rocketLeagueRosters: readonly RocketLeagueRoster[] = [
+const rocketLeagueRosters: readonly TeamRoster[] = [
   {
     id: "main-roster",
     name: "Conspiracy",
@@ -48,23 +48,26 @@ const rocketLeagueRosters: readonly RocketLeagueRoster[] = [
   },
 ];
 
-export async function getRocketLeagueRosters(previewGuildId?: string): Promise<readonly RocketLeagueRoster[]> {
+export async function getTeamRosters(previewGuildId?: string): Promise<readonly TeamRoster[]> {
   try {
     const configuredGuild = process.env.DISCORD_GUILD_ID;
     const guildId = previewGuildId || configuredGuild || (await getWebsiteRoster()).guild?.id;
     if (!guildId || !/^\d{17,20}$/.test(guildId)) return rocketLeagueRosters;
     const { config } = await getManagementConfig(guildId);
     const teams = config?.pillars.find(({ key }) => key === "competitive")?.teams || [];
-    return rocketLeagueRosters.map((roster) => {
+    const displayPlayers = (team: typeof teams[number]): TeamPlayer[] => team.status !== "active" ? [] : (team.players || [])
+      .filter(({ pending }) => !pending)
+      .map(({ name, role, avatar, socials }) => ({
+        name, role: role ?? undefined, avatar: avatar ? `data:image/webp;base64,${avatar}` : undefined,
+        socials: socials.map(({ platform, url }) => ({ platform: platformNames[platform], url })),
+      }));
+    const rosters = rocketLeagueRosters.map((roster) => {
       const team = teams.find(({ websiteRoster }) => websiteRoster === roster.id);
-      if (!team) return roster;
-      return { ...roster, name: team.name, players: team.status !== "active" ? [] : (team.players || [])
-        .filter(({ pending }) => !pending)
-        .map(({ name, role, avatar, socials }) => ({
-          name, role: role ?? undefined, avatar: avatar ? `data:image/webp;base64,${avatar}` : undefined,
-          socials: socials.map(({ platform, url }) => ({ platform: platformNames[platform], url })),
-        })) };
+      return team ? { ...roster, name: team.name, players: displayPlayers(team) } : roster;
     });
+    const valorant = teams.find(({ websiteRoster, status }) => websiteRoster === "valorant-roster" && status === "active");
+    if (valorant) rosters.push({ id: "valorant-roster", name: valorant.name, players: displayPlayers(valorant), staff: [] });
+    return rosters;
   } catch (error) {
     if (previewGuildId) throw error;
     return rocketLeagueRosters;

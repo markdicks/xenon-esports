@@ -7,7 +7,8 @@ import { validTeamRosterImages } from "@/lib/team-roster-images";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const id = z.string().regex(/^\d{17,20}$/);
-const maximumBodyBytes = 1_000_000;
+// Up to ten teams can each store ten player photos in the same workspace configuration.
+const maximumBodyBytes = 4_000_000;
 const update = z.object({ guildId: id, revision: z.string().uuid().nullable(), config: managementSchema, actorId: id }).strict();
 function authorized(request: Request) {
   const secret = process.env.WEBSITE_BOT_TOKEN;

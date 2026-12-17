@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { RocketLeagueRoster } from "../rosters";
+import type { TeamRoster } from "../rosters";
 import { TeamsView } from "../teams-view";
 
 export function TeamsPreview({ origins }: { origins: readonly string[] }) {
-  const [rosters, setRosters] = useState<readonly RocketLeagueRoster[] | null>(null);
+  const [rosters, setRosters] = useState<readonly TeamRoster[] | null>(null);
 
   useEffect(() => {
     if (window.parent === window) return;
@@ -18,6 +18,6 @@ export function TeamsPreview({ origins }: { origins: readonly string[] }) {
     return () => window.removeEventListener("message", receive);
   }, [origins]);
 
-  if (rosters) return <TeamsView rocketLeagueRosters={rosters} />;
+  if (rosters) return <TeamsView rosters={rosters} />;
   return <main className="mx-auto max-w-2xl px-5 py-16 text-steel" role="status">Open the Teams preview from the Xenon bot dashboard.</main>;
 }

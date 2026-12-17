@@ -4,15 +4,15 @@ import { TeamsView } from "./teams-view";
 
 export const metadata: Metadata = {
   title: "Teams | Xenon Esports",
-  description: "Meet Xenon’s Rocket League rosters and team staff, and follow the development of our VALORANT division.",
+  description: "Meet Xenon’s Rocket League and VALORANT rosters.",
   alternates: { canonical: "/teams" },
   robots: { index: false, follow: false },
 };
 
 export default async function TeamsPage() {
-  const rocketLeagueRosters = process.env.NODE_ENV === "development"
-    ? await (await import("./rosters")).getRocketLeagueRosters()
+  const rosters = process.env.NODE_ENV === "development"
+    ? await (await import("./rosters")).getTeamRosters()
     : notFound();
 
-  return <TeamsView rocketLeagueRosters={rocketLeagueRosters} />;
+  return <TeamsView rosters={rosters} />;
 }

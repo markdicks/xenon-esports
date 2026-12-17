@@ -87,7 +87,13 @@ test("competitive team storage supports separate quotas and rejects teams outsid
   const saved = structuredClone(config), team = { id: "0899fdb8-5e85-45fb-b399-5d77523f8300", name: "Alpha", categoryId: "111111111111111111", status: "active",
     roles: [{ id: "222222222222222222", name: "Alpha", permissions: ["ViewChannel"] }], pendingChannels: [] };
   saved.pillars[2].teams = [team]; assert.equal(managementSchema.safeParse(saved).success, true);
-  saved.pillars[2].teams = Array.from({ length: 4 }, () => team); assert.equal(managementSchema.safeParse(saved).success, false);
+  const teams = Array.from({ length: 11 }, (_, index) => {
+    const suffix = String(index).padStart(12, "0");
+    return { ...team, id: `0899fdb8-5e85-45fb-b399-${suffix}`, categoryId: `100000${suffix}`,
+      roles: [{ ...team.roles[0], id: `200000${suffix}` }], websiteRoster: index === 0 ? "valorant-roster" : null };
+  });
+  saved.pillars[2].teams = teams.slice(0, 10); assert.equal(managementSchema.safeParse(saved).success, true);
+  saved.pillars[2].teams = teams; assert.equal(managementSchema.safeParse(saved).success, false);
   saved.pillars[2].teams = [team]; team.roles = Array.from({ length: 4 }, () => team.roles[0]); assert.equal(managementSchema.safeParse(saved).success, false);
   team.roles = [{ id: "222222222222222222", name: "Alpha", permissions: ["ViewChannel"] }];
   saved.pillars[0].teams = saved.pillars[2].teams; delete saved.pillars[2].teams; assert.equal(managementSchema.safeParse(saved).success, false);
@@ -141,7 +147,7 @@ test("management API bounds streamed permission ownership data even without Cont
   const api = loadTypeScript("app/api/bot/management/route.ts", { "@/lib/discord-management": { ...management, saveManagementConfig: async () => { writes++; } } });
   const request = new Request("https://xenon.example/api/bot/management", { method: "PUT", duplex: "half",
     headers: { Authorization: "Bearer management-test" },
-    body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(1_000_001)); controller.close(); } }),
+    body: new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(4_000_001)); controller.close(); } }),
   });
   assert.equal((await api.PUT(request)).status, 413); assert.equal(writes, 0);
 });
