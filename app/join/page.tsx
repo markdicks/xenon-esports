@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { PageIntro } from "@/components/layout/PageIntro";
 import { Button } from "@/components/ui/Button";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
 import { RecruitmentOpportunities } from "@/components/recruitment/RecruitmentOpportunities";
@@ -10,25 +12,21 @@ const paths = [
   {
     title: "Play competitively",
     description: "Tell us what you play, what experience you have and what you’re looking for in a team.",
-    action: "Player interest form",
     href: "/join/interest?areas=Competitive",
   },
   {
     title: "Create or stream",
     description: "Tell us what you stream or make, or what you’d like to learn. A link to your work is welcome.",
-    action: "Creator interest form",
     href: "/join/interest?areas=Streaming&areas=Content%20creation",
   },
   {
     title: "Help behind the scenes",
     description: "Interested in running events or helping keep things organised? Tell us where you’d like to help.",
-    action: "Volunteer interest form",
     href: "/join/interest?areas=Community%2Fevents&areas=Operations",
   },
   {
-    title: "I don't know where I fit yet",
+    title: "I’m still deciding",
     description: "Tell us a little about yourself and what sounds interesting. It’s fine if you haven’t picked a role.",
-    action: "Introduce yourself",
     href: "/join/interest?areas=Not%20sure%20yet",
   },
 ];
@@ -37,35 +35,37 @@ export default function JoinPage() {
   return (
     <main className="xenon-shell min-h-screen">
       <Navbar />
-      <section className="px-5 py-16 sm:px-8 sm:py-24">
+      <PageIntro backdrop="APPLY" title="Apply to Xenon" description="Find a team, create content or help run events. Choose where you’d like to get involved." />
+      <section className="px-5 py-12 sm:px-8 sm:py-16" aria-labelledby="join-paths">
         <div className="mx-auto max-w-7xl">
-          <p className="font-display text-xs font-bold uppercase tracking-[0.34em] text-ion">Get involved</p>
-          <h1 className="mt-4 max-w-4xl font-display text-5xl font-black leading-none text-white sm:text-7xl">There&apos;s a place for you at Xenon.</h1>
-          <p className="mt-6 max-w-2xl text-lg leading-8 text-steel">Play competitively, make content, volunteer or just hang out. Pick what sounds good to you.</p>
-
-          <div className="mt-10 rounded-lg border border-ion/35 bg-ion/[0.08] p-6 sm:flex sm:items-center sm:justify-between sm:gap-8 sm:p-8">
-            <div>
-              <p className="font-display text-xs font-bold uppercase tracking-[0.22em] text-ion">Community</p>
-              <h2 className="mt-2 font-display text-2xl font-black text-white">Join the Xenon community</h2>
-              <p className="mt-2 text-sm leading-6 text-steel">Come chat, find people to play with or follow events. Anyone who wants to hang out can join.</p>
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,21rem)] lg:gap-16">
+            <div className="min-w-0">
+              <h2 id="join-paths" className="font-display text-2xl font-black text-white sm:text-3xl">Where would you like to start?</h2>
+              <ul className="mt-5 divide-y divide-white/10 border-y border-white/10">
+                {paths.map(({ title, description, href }) => (
+                  <li key={href}>
+                    <Link href={href} className="group flex items-center justify-between gap-4 px-1 py-4 transition hover:bg-white/5 sm:px-3">
+                      <div>
+                        <h3 className="font-display text-lg font-bold text-white group-hover:text-volt">{title}</h3>
+                        <p className="mt-1 text-sm leading-6 text-steel">{description}</p>
+                      </div>
+                      <span aria-hidden="true" className="shrink-0 text-ion">→</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" className="mt-5 w-full sm:mt-0 sm:w-auto">Join Discord</Button>
-          </div>
-
-          <h2 className="mt-12 font-display text-2xl font-black text-white sm:text-3xl">Find your way in</h2>
-          <div className="mt-5 grid gap-3 md:grid-cols-2">
-            {paths.map((path) => (
-              <article key={path.title} className="flex flex-col rounded-lg bg-white/[0.04] p-6 ring-1 ring-white/10">
-                <h3 className="font-display text-xl font-black text-white">{path.title}</h3>
-                <p className="mt-3 flex-1 leading-7 text-steel">{path.description}</p>
-                <Button href={path.href} variant="secondary" className="mt-5 w-full sm:w-fit">{path.action}</Button>
-              </article>
-            ))}
+            <aside aria-labelledby="join-discord" className="rounded-lg border border-white/15 bg-carbon/60 p-5 sm:p-6">
+              <h2 id="join-discord" className="font-display text-xl font-bold text-white">Meet the community</h2>
+              <p className="mt-2 text-sm leading-6 text-steel">Join us on Discord to chat, find people to play with and follow events.</p>
+              <Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" variant="secondary" className="mt-4">Join Discord</Button>
+              <div className="mt-6 border-t border-white/10 pt-4">
+                <Link href="/join/staff" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-ion hover:underline">Detailed staff application <span aria-hidden="true">→</span></Link>
+              </div>
+            </aside>
           </div>
 
           <RecruitmentOpportunities />
-
-          <p className="mt-8 text-sm text-steel">Already know you want to apply for a staff role? <a href="/join/staff" className="font-bold text-ion underline-offset-4 hover:underline">Use the detailed staff application</a>.</p>
         </div>
       </section>
       <Footer />

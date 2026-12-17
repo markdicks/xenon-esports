@@ -12,8 +12,8 @@ type Opportunity = {
 export const recruitmentOpportunities = [
   {
     id: "rocket-league-roster", article: "rocket-league-main-roster-recruitment",
-    title: "Rocket League main roster",
-    summary: "Player evaluations are underway for Xenon’s 2027 competitive roster.",
+    title: "Rocket League player interest",
+    summary: "Introduce yourself for future opportunities with Xenon’s Rocket League teams.",
     formHint: "Mention Rocket League and tell us about your competitive experience. Include a replay link if you have one.",
     areas: ["Competitive"],
   },

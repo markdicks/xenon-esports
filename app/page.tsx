@@ -6,6 +6,7 @@ import { Pillars } from "@/components/home/Pillars";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
 import { CommunityProgress } from "@/components/home/CommunityProgress";
+import { LatestNews } from "@/components/news/LatestNews";
 import { WhatsOn } from "@/components/home/WhatsOn";
 import { editorialValorantEvent } from "@/lib/editorial-events";
 
@@ -21,6 +22,7 @@ export default function Home() {
           <WhatsOn valorantEvent={valorantEvent} />
         </Suspense>
       </Hero>
+      <LatestNews />
       <CommunityProgress valorantEvent={valorantEvent} />
       <Pillars />
       <FollowTheRebuild />

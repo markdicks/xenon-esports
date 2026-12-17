@@ -1,16 +1,18 @@
 import { updates } from "@/data/updates";
 import { editorialDrafts } from "@/data/news-drafts";
+import { rocketLeagueNews } from "@/data/rocket-league-news";
 
 export type NewsArticle = {
   title: string; slug: string; date: string; summary: string; category: string;
   status: "draft" | "published"; content: string[]; action?: { label: string; href: string }; leadership?: boolean;
   image?: { src: string; alt: string; width: number; height: number };
+  artworkAccent?: "ion" | "violet" | "blue";
   event?: "valorant";
   related?: string[];
 };
 
-// Five general articles were approved for publication. Coaching stays unpublished.
 export const news: NewsArticle[] = [
+  ...rocketLeagueNews,
   {
     title: "December Community Events Are Coming", slug: "december-community-events", date: "2026-11-13", category: "Community", status: "published",
     summary: "Valorant and Rocket League community events are being prepared for December. Help shape the Valorant format, and discover the separate six-player pre-show.",

@@ -1,76 +1,103 @@
+"use client";
+
+import { useRef, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
 
-const links = [
+const primaryLinks = [
   { href: "/about", label: "About" },
-  { href: "/competitive", label: "Competitive" },
-  { href: "/creators", label: "Creators" },
-  { href: "/community", label: "Community" },
   { href: "/events", label: "Events" },
-  { href: "/updates", label: "Updates" },
+  { href: "/updates", label: "News" },
+  { href: "/contact", label: "Contact" },
+];
+
+const moreLinks = [
+  { href: "/competitive", label: "Competitive" },
+  { href: "/community", label: "Community" },
+  { href: "/creators", label: "Creators" },
   { href: "/collaborations", label: "Collaborations" },
+  { href: "/leadership", label: "Leadership" },
   { href: "/socials", label: "Socials" },
 ];
 
-export function Navbar() {
+const desktopLink = "inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm font-semibold text-steel hover:text-white data-[active=true]:border-volt data-[active=true]:text-white";
+const menuLink = "flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-steel hover:bg-white/10 hover:text-white data-[active=true]:bg-white/10 data-[active=true]:text-volt";
+
+function dismissMenu(event: KeyboardEvent<HTMLDetailsElement>) {
+  if (event.key !== "Escape" || !event.currentTarget.open) return;
+  event.preventDefault();
+  event.currentTarget.open = false;
+  event.currentTarget.querySelector("summary")?.focus();
+}
+
+function NavMenu({ mobile = false }: { mobile?: boolean }) {
+  const pathname = usePathname();
+  const menu = useRef<HTMLDetailsElement>(null);
+  const links = mobile ? [...primaryLinks, ...moreLinks] : moreLinks;
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-carbon/78 backdrop-blur-xl">
-      <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-        <Link
-          href="/"
-          className="group flex items-center gap-3"
-          aria-label="Xenon Esports home"
-        >
-          <span className="relative h-11 w-11 shrink-0 overflow-visible transition duration-300 group-hover:scale-105">
-            <Image
-              src="/favicon.svg"
-              alt=""
-              fill
-              sizes="44px"
-              className="object-contain opacity-95"
-              priority
-            />
+    <details
+      ref={menu}
+      className={`group relative ${mobile ? "lg:hidden" : "hidden lg:block"}`}
+      onKeyDown={dismissMenu}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}
+    >
+      <summary
+        data-active={!mobile && moreLinks.some(({ href }) => isActive(href))}
+        className={`${desktopLink} cursor-pointer list-none gap-1.5 [&::-webkit-details-marker]:hidden`}
+      >
+        {mobile ? "Menu" : "More"}
+        <span aria-hidden="true" className="text-xs transition-transform group-open:rotate-180">▾</span>
+      </summary>
+      <ul className="absolute right-0 top-full z-10 mt-2 max-h-[75dvh] w-52 overflow-y-auto rounded-lg border border-white/15 bg-carbon p-2 shadow-xl">
+        {links.map(({ href, label }) => (
+          <li key={href}>
+            <Link href={href} className={menuLink} data-active={isActive(href)}
+              aria-current={pathname === href ? "page" : undefined}
+              onNavigate={() => {
+                if (menu.current) menu.current.open = false;
+              }}>{label}</Link>
+          </li>
+        ))}
+        <li className="mt-1 border-t border-white/10 pt-1">
+          <a href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" className={menuLink}>Join Discord <span className="ml-1" aria-hidden="true">↗</span></a>
+        </li>
+      </ul>
+    </details>
+  );
+}
+
+export function Navbar() {
+  const pathname = usePathname();
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-white/10 bg-carbon/90 backdrop-blur-xl">
+      <nav aria-label="Main navigation" className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3 sm:px-8">
+        <Link href="/" className="group flex shrink-0 items-center gap-2" aria-label="Xenon Esports home" aria-current={pathname === "/" ? "page" : undefined}>
+          <span className="relative h-10 w-10 shrink-0 transition group-hover:scale-105">
+            <Image src="/favicon.svg" alt="" fill sizes="40px" className="object-contain opacity-90 brightness-0 invert" priority />
           </span>
-          <span className="hidden font-display text-lg font-black uppercase tracking-[0.22em] text-white sm:block">
-            Xenon
-          </span>
+          <span className="hidden font-display text-sm font-black uppercase tracking-[0.2em] text-white min-[380px]:block">Xenon</span>
         </Link>
-        <div className="hidden items-center gap-4 xl:flex">
-          {links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-steel transition hover:text-white"
-            >
-              {link.label}
-            </Link>
+        <div className="hidden items-center gap-5 lg:flex xl:gap-7">
+          {primaryLinks.map(({ href, label }) => (
+            <Link key={href} href={href} className={desktopLink}
+              data-active={pathname === href || pathname.startsWith(`${href}/`)}
+              aria-current={pathname === href ? "page" : undefined}>{label}</Link>
           ))}
+          <NavMenu />
         </div>
-        <div className="ml-auto hidden shrink-0 items-center gap-2 sm:flex xl:ml-0">
-          <Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" variant="secondary" className="min-h-10 px-2.5 text-[10px] sm:px-4 sm:text-xs">
-            Join Discord
-          </Button>
-          <Button href="/join" className="min-h-10 px-2.5 text-[10px] sm:px-4 sm:text-xs">
-            Get involved
-          </Button>
+        <div className="flex shrink-0 items-center gap-3 sm:gap-5">
+          <Button href="/join" className="!px-3 !py-2.5 !text-xs !tracking-[0.08em] sm:!px-4" aria-current={pathname === "/join" ? "page" : undefined}>Apply</Button>
+          <NavMenu mobile />
         </div>
-        <details className="group relative ml-3 xl:hidden">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md px-3 text-sm font-bold text-white hover:text-ion [&::-webkit-details-marker]:hidden">
-            Menu <span aria-hidden="true" className="transition-transform group-open:rotate-180">▾</span>
-          </summary>
-          <ul className="absolute right-0 top-full z-10 mt-2 max-h-[65vh] w-52 overflow-y-auto rounded-lg border border-white/15 bg-carbon p-2 shadow-xl">
-            {links.map((link) => (
-              <li key={link.href}><Link href={link.href} className="flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-steel hover:bg-white/10 hover:text-white">{link.label}</Link></li>
-            ))}
-          </ul>
-        </details>
       </nav>
-      <div className="grid grid-cols-2 gap-2 border-t border-white/10 px-5 py-2 sm:hidden">
-        <Button href="/join" className="w-full !min-h-11 !px-2 !text-xs !tracking-normal whitespace-nowrap">Get involved</Button>
-        <Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" variant="secondary" className="w-full !min-h-11 !px-2 !text-xs !tracking-normal whitespace-nowrap">Join Discord</Button>
-      </div>
     </header>
   );
 }

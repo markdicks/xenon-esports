@@ -18,14 +18,11 @@ export function Hero({ children }: { children: ReactNode }) {
             Our return is in January 2027, and you can get involved today.
           </p>
           <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-            <Button href="/join" aria-describedby="homepage-join-help">Get involved</Button>
-            <Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" variant="secondary" aria-describedby="homepage-join-help">
+            <Button href="/join">Get involved</Button>
+            <Button href={DISCORD_INVITE_URL} target="_blank" rel="noreferrer" variant="secondary">
               Join Discord
             </Button>
           </div>
-          <p id="homepage-join-help" className="mt-4 max-w-lg text-sm leading-6 text-steel">
-            Explore ways to play, create or help. Join Discord to chat and meet the community.
-          </p>
         </div>
         <aside className="relative min-w-0 overflow-hidden rounded-lg border border-ion/25 bg-gradient-to-br from-[#132e2b] via-[#101f21] to-carbon" aria-labelledby="homepage-whats-on">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-grid bg-[length:32px_32px] opacity-25" />

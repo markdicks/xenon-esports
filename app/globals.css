@@ -42,7 +42,33 @@ body {
 
 .xenon-shell {
   position: relative;
+  overflow: clip;
+}
+
+.page-intro {
+  position: relative;
+  isolation: isolate;
   overflow: hidden;
+  padding-block: clamp(3.25rem, 8vw, 6.75rem);
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  background: linear-gradient(105deg, var(--background) 12%, #101b1c 100%);
+}
+
+.page-intro-word {
+  position: absolute;
+  top: 50%;
+  right: max(-.015em, calc((100vw - 90rem) / 2));
+  color: transparent;
+  font-family: var(--font-space-grotesk);
+  font-size: clamp(5.25rem, 20vw, 19rem);
+  font-weight: 900;
+  letter-spacing: -.05em;
+  line-height: 1;
+  pointer-events: none;
+  transform: translateY(-40%);
+  user-select: none;
+  -webkit-text-stroke: 1px rgb(79 255 216 / 26%);
+  mask-image: linear-gradient(to right, transparent 8%, black 63%);
 }
 
 .xenon-shell::before {

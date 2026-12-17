@@ -6,7 +6,32 @@ export const competitiveDivisions = [
   },
   {
     title: "Rocket League",
-    status: "In development",
-    description: "A second competitive focus with room to grow through clear roster planning, content and community energy.",
+    status: "Rosters signed",
+    description: "Two competitive rosters are signed, with a dedicated coach and team manager in place.",
+  },
+];
+
+type RocketLeagueRoster = {
+  id: string;
+  name: string;
+  description: string;
+  players: readonly string[];
+  staff: readonly { role: string; name?: string }[];
+};
+
+export const rocketLeagueRosters: readonly RocketLeagueRoster[] = [
+  {
+    id: "main-roster",
+    name: "Main roster",
+    description: "Xenon’s first competitive Rocket League team.",
+    players: [],
+    staff: [{ role: "Coach" }, { role: "Team manager" }],
+  },
+  {
+    id: "second-roster",
+    name: "Second roster",
+    description: "Our second signed team will follow the main roster’s approach to practice and development.",
+    players: [],
+    staff: [],
   },
 ];
