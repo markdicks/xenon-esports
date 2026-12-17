@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getManagementConfig, managementSchema, saveManagementConfig } from "@/lib/discord-management";
 import { botStorageFailure } from "@/lib/bot-api-errors";
+import { validTeamRosterImages } from "@/lib/team-roster-images";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,9 +47,10 @@ export async function PUT(request: Request) {
     value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch { return json({ error: "Invalid JSON" }, 400); }
   const parsed = update.safeParse(value);
-  if (!parsed.success) return json({ error: "Invalid management configuration" }, 400);
+  if (!parsed.success) return json({ error: "Check the workspace settings and use a public profile URL for each player’s social platform." }, 400);
   try {
     const { guildId, revision, config, actorId } = parsed.data;
+    if (!await validTeamRosterImages(config)) return json({ error: "Player photos must be static 256 × 256 WebP images. Select the photo and crop it again." }, 400);
     const saved = await saveManagementConfig(guildId, revision, config, actorId);
     return saved ? json({ revision: saved }) : json({ error: "Configuration changed. Reload before saving." }, 409);
   } catch (error) { const failure = botStorageFailure(error, "management", "save", request); console.error("Bot storage unavailable", failure.diagnostic); return json(failure.body, 503); }

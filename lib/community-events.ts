@@ -1,15 +1,24 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PoolConnection, RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { getDbPool } from "@/lib/db";
-import { choiceSchema, defaultEvents, eventIds, eventSettingsSchema, preShowSchema, registrationStatusSchema, valorantEventId, type EventId, type EventSettings, type PollChoice, type PreShowInput, type PublicEvent } from "@/lib/community-contract";
+import { choiceSchema, defaultEvents, eventIds, eventSettingsSchema, preShowSchema, registrationStatusSchema, rocketLeagueEventId, valorantEventId, type EventId, type EventSettings, type PollChoice, type PreShowInput, type PublicEvent } from "@/lib/community-contract";
 import { communityError, communityHash } from "@/lib/community-security";
 import { preShowPlayerLimit } from "@/lib/valorant-pre-show-contract";
 
 const decode = (value: unknown) => typeof value === "string" ? JSON.parse(value) : value;
-export function decodeEventSettings(value: unknown) {
+export function decodeEventSettings(value: unknown, id?: EventId) {
   const parsed = decode(value);
   for (const key of ["pollOpen", "registrationOpen"]) if (parsed[key] === 0 || parsed[key] === 1) parsed[key] = Boolean(parsed[key]);
-  return eventSettingsSchema.parse(parsed);
+  const event = eventSettingsSchema.parse(parsed);
+  if (id === rocketLeagueEventId) {
+    // Existing databases retain the original event ID and text seeded in migration 011.
+    const defaults = defaultEvents[id].settings;
+    if (event.name === "Rocket League - December Community Event") event.name = defaults.name;
+    if (event.description === "A Rocket League community activity is being prepared for December. Confirmed details will be published here and in Discord.") {
+      event.description = defaults.description;
+    }
+  }
+  return event;
 }
 const settings = decodeEventSettings;
 async function results(eventId: EventId) {
@@ -26,7 +35,7 @@ export async function publicCommunityEvent(id: EventId, includeResults = true): 
   try {
     const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT settings FROM community_events WHERE id = ?", [id]);
     if (!rows[0]) throw new Error("Event not configured");
-    return { id, game: defaultEvents[id].game, available: true, settings: settings(rows[0].settings), results: includeResults && id === valorantEventId ? await results(id) : null };
+    return { id, game: defaultEvents[id].game, available: true, settings: settings(rows[0].settings, id), results: includeResults && id === valorantEventId ? await results(id) : null };
   } catch {
     return { id, game: defaultEvents[id].game, available: false, settings: structuredClone(defaultEvents[id].settings), results: null };
   }
@@ -96,8 +105,8 @@ async function audit(connection: PoolConnection, eventId: EventId, actorId: stri
   await connection.execute("INSERT INTO community_event_history (event_id, reference_code, actor_id, action, detail) VALUES (?, ?, ?, ?, ?)", [eventId, reference, actorId, action, JSON.stringify(detail)]);
 }
 export async function adminCommunityEvents() {
-  const [rows] = await getDbPool().execute<RowDataPacket[]>("SELECT id, revision, settings FROM community_events ORDER BY id");
-  return { events: rows.filter((row) => eventIds.includes(row.id)).map((row) => ({ id: row.id, game: defaultEvents[row.id as EventId].game, revision: row.revision, settings: settings(row.settings) })) };
+  const [rows] = await getDbPool().execute<(RowDataPacket & { id: EventId })[]>("SELECT id, revision, settings FROM community_events ORDER BY id");
+  return { events: rows.filter((row) => eventIds.includes(row.id)).map((row) => ({ id: row.id, game: defaultEvents[row.id].game, revision: row.revision, settings: settings(row.settings, row.id) })) };
 }
 export async function configureCommunityEvent(id: EventId, revision: string, value: EventSettings, actorId: string) {
   value = eventSettingsSchema.parse(value);

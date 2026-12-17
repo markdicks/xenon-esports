@@ -4,30 +4,33 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 import { publicCommunityEvents } from "@/lib/community-events";
-import { valorantEventId } from "@/lib/community-contract";
+import { rocketLeaguePlanningMonth, valorantEventId } from "@/lib/community-contract";
 import { DISCORD_INVITE_URL } from "@/lib/public-links";
 import { EventCollaborators } from "@/components/collaborations/EventCollaborators";
 import { publicTeamSignupStatus } from "@/lib/valorant-teams";
 import { publicValorantEventBracket, valorantEventBracketDestination } from "@/lib/valorant-event-bracket";
 import { valorantTeamSignupPath, valorantTournamentSchedule } from "@/lib/valorant-team-contract";
 export const dynamic = "force-dynamic";
+const description = `Follow the December Valorant tournament and see plans for the ${rocketLeaguePlanningMonth} Rocket League community event.`;
 export const metadata: Metadata = {
-  title: "December Community Events | Xenon Esports",
-  description: "Follow the December Valorant 5v5 bracket and results, and get updates on Rocket League.",
+  title: "Community Events | Xenon Esports",
+  description,
   alternates: { canonical: "/events" },
-  openGraph: { title: "Xenon December Community Events", description: "Follow the Xenon x PPP Valorant 5v5 bracket and results.", url: "/events", images: [{ url: "/branding/logoXE.webp", alt: "Xenon Esports" }] },
+  openGraph: { title: "Xenon Community Events", description, url: "/events", images: [{ url: "/branding/logoXE.webp", alt: "Xenon Esports" }] },
 };
 export default async function EventsPage() {
   const [events, signup, bracket] = await Promise.all([publicCommunityEvents(), publicTeamSignupStatus(), publicValorantEventBracket()]);
-  return <main className="xenon-shell min-h-screen"><Navbar /><section className="px-5 py-14 sm:px-8 sm:py-20"><div className="mx-auto max-w-7xl"><p className="font-display text-xs font-bold uppercase text-ion">December 2026 / Community</p><h1 className="mt-4 font-display text-5xl font-black leading-tight text-white sm:text-7xl">Xenon community events.</h1>
+  return <main className="xenon-shell min-h-screen"><Navbar /><section className="px-5 py-14 sm:px-8 sm:py-20"><div className="mx-auto max-w-7xl"><h1 className="font-display text-5xl font-black leading-tight text-white sm:text-7xl">Xenon community events.</h1>
     <div className="mt-12 divide-y divide-white/10 border-t border-white/10">{events.map((event) => {
       const valorant = event.id === valorantEventId;
       const result = valorant ? bracket?.result : null;
       const complete = Boolean(result) || event.settings.status === "complete";
       const bracketDestination = valorant ? valorantEventBracketDestination(event, signup, bracket) : null;
       const signupOpen = valorant && !complete && (signup.open || signup.lateRequestOpen);
+      const { startsAt, status } = event.settings;
       const date = valorant ? valorantTournamentSchedule(event.settings)
-        : event.settings.startsAt ? `${new Intl.DateTimeFormat("en-ZA", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(event.settings.startsAt))} SAST (UTC+2)` : "To be confirmed";
+        : startsAt ? `${new Intl.DateTimeFormat("en-ZA", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(startsAt))} SAST (UTC+2)`
+        : status === "planning" ? `${rocketLeaguePlanningMonth} · Exact date to be confirmed` : "To be confirmed";
       const fields = [
         ["Date / time", date],
         ["Format", event.settings.format || (valorant ? "Standard 5v5" : "To be confirmed by organisers")],
@@ -35,7 +38,7 @@ export default async function EventsPage() {
         ...(signupOpen ? [["Registration", signup.lateRequestOpen ? "Late requests open until 5:00 p.m. SAST on 11 December" : "Team signup is open"]]
           : valorant || complete ? [] : [["Registration", "Not currently open"]]),
       ];
-      return <article key={event.id} id={valorant ? "valorant" : "rocket-league"} className="grid gap-8 py-10 lg:grid-cols-[240px_1fr]">
+      return <article key={event.id} id={valorant ? "valorant" : "rocket-league"} className="grid scroll-mt-24 gap-8 py-10 lg:grid-cols-[240px_1fr]">
         <div><p className="font-display text-2xl font-black text-ion">{event.game}</p>
           <p className="mt-3 text-sm text-steel">{complete ? "Complete" : bracketDestination ? "Bracket available" : { planning: "In planning", complete: "Complete", closed: "Closed", announced: "Announced" }[event.settings.status]}</p></div>
         <div className="community-event-details">

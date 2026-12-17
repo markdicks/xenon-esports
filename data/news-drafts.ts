@@ -52,7 +52,7 @@ export const editorialDrafts: NewsArticle[] = [
     content: [
       "Xenon Esports and Powerpuff Potatoes are bringing their communities together for a Valorant event in December. The format vote gives players a choice between a 2v2 Skirmish played as best-of-three series and a standard 5v5 tournament. The organisers will use the result alongside player availability and what they can run on the day.",
       "Six selected players will take part in a separate 1v1 pre-show. Where registration is open, anyone interested can put their name forward for selection. The organisers will confirm the final format and participation details on the event page.",
-      "A Rocket League community event is also in planning. Its details will be shared through the events hub once confirmed.",
+      "Xenon is planning a separate Rocket League community event for January 2027. We’ll share the exact date and format on the events page once they’re confirmed.",
     ],
     image: { src: ppp.artwork, alt: ppp.artworkAlt, width: 1920, height: 396 },
     event: "valorant",

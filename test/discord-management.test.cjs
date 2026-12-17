@@ -93,6 +93,28 @@ test("competitive team storage supports separate quotas and rejects teams outsid
   saved.pillars[0].teams = saved.pillars[2].teams; delete saved.pillars[2].teams; assert.equal(managementSchema.safeParse(saved).success, false);
 });
 
+test("player cards require unique Discord IDs, matching social platforms and a fixed square WebP", async () => {
+  const sharp = require("sharp");
+  const { managementSchema } = loadTypeScript("lib/discord-management.ts");
+  const { validTeamRosterImages } = loadTypeScript("lib/team-roster-images.ts");
+  const photo = (width, height) => sharp({ create: { width, height, channels: 3, background: "#4fffd8" } }).webp().toBuffer();
+  const team = { id: "0899fdb8-5e85-45fb-b399-5d77523f8300", name: "Conspiracy", categoryId: "111111111111111111",
+    status: "active", roles: [{ id: "222222222222222222", name: "Conspiracy", permissions: ["ViewChannel"] }], pendingChannels: [], websiteRoster: "main-roster",
+    players: [{ discordId: "333333333333333333", name: "Laxiinho", role: "Captain", avatar: (await photo(256, 256)).toString("base64"),
+      socials: [{ platform: "youtube", url: "https://www.youtube.com/@laxiinho" }] }] };
+  const saved = structuredClone(config);
+  saved.pillars[2].teams = [team];
+  assert.equal(managementSchema.safeParse(saved).success, true);
+  assert.equal(await validTeamRosterImages(saved), true);
+  team.players[0].avatar = (await photo(256, 128)).toString("base64");
+  assert.equal(await validTeamRosterImages(saved), false);
+  team.players[0].socials[0].platform = "twitch";
+  assert.equal(managementSchema.safeParse(saved).success, false);
+  team.players[0].socials = [];
+  team.players.push(team.players[0]);
+  assert.equal(managementSchema.safeParse(saved).success, false);
+});
+
 test("lead permission ownership defaults safely for old records and validates supported baseline flags", async () => {
   const management = loadTypeScript("lib/discord-management.ts", { "@/lib/db": { getDbPool: () => { throw new Error("Unexpected DB access"); } } });
   const legacy = structuredClone(config);

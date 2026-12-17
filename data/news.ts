@@ -15,9 +15,9 @@ export const news: NewsArticle[] = [
   ...rocketLeagueNews,
   {
     title: "December Community Events Are Coming", slug: "december-community-events", date: "2026-11-13", category: "Community", status: "published",
-    summary: "Valorant and Rocket League community events are being prepared for December. Help shape the Valorant format, and discover the separate six-player pre-show.",
+    summary: "Xenon’s December Valorant event includes a format vote and a separate six-player pre-show. A Rocket League event is planned for January 2027.",
     content: [
-      "Xenon is preparing its first community events for December 2026, with Valorant and Rocket League as the initial gaming titles. Dates, formats, participation requirements and event-specific rules are still being finalised.",
+      "Xenon is preparing a Valorant community event for December 2026. We’re also planning a Rocket League community event for January 2027, with the exact date and format to be confirmed.",
       "The Valorant format poll will let the community express a preference between a 2v2 Skirmish Tournament with best-of-three series and a 5v5 Standard Tournament. Voting will open after organisers enable it. Results are community preferences, not an automatic decision: interest levels, player availability and feasibility will all be reviewed.",
       "A separate Valorant 1v1 pre-show will give six selected players an opportunity to take part before the main event. Expressions of interest are not places in the showcase, and selection is not first come, first served. The pre-show's format, match order and rules will be decided by organisers later.",
       "The events hub will carry confirmed information as it becomes available. No dates, prizes, sponsors or partners are being announced at this stage.",

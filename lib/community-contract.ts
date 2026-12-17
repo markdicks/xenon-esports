@@ -5,6 +5,7 @@ export const eventIdSchema = z.enum(eventIds);
 export type EventId = z.infer<typeof eventIdSchema>;
 export const valorantEventId = eventIds[0];
 export const rocketLeagueEventId = eventIds[1];
+export const rocketLeaguePlanningMonth = "January 2027";
 export const pollChoices = [
   { id: "skirmish-2v2", title: "2v2 Skirmish", description: "Smaller teams, with best-of-three (BO3) series." },
   { id: "standard-5v5", title: "5v5 Standard Tournament", description: "A traditional community tournament with full teams of five." },
@@ -113,7 +114,7 @@ export const defaultEvents: Record<EventId, { game: string; settings: EventSetti
     organisers: ["Xenon Community", "Xenon Competitive"], participation: "Dates, eligibility and event-specific rules are being finalised. The main format is subject to organiser review, interest levels, player availability and feasibility.", links: [],
   } },
   "rocket-league-december-2026": { game: "Rocket League", settings: {
-    name: "Rocket League - December Community Event", description: "A Rocket League community activity is being prepared for December. Confirmed details will be published here and in Discord.",
+    name: "Rocket League Community Event", description: "We’re planning a Rocket League event for the Xenon community. We’ll share confirmed details here and in Discord.",
     startsAt: null, format: null, status: "planning", pollOpen: false, registrationOpen: false,
     organisers: ["Xenon Community", "Xenon Competitive"], participation: "The date, format and participation requirements remain unconfirmed. Registration is not open.", links: [],
   } },

@@ -3,6 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 import { getDbPool } from "@/lib/db";
 import { availabilityTeamsSchema } from "@/lib/availability-contract";
+import { teamPlayersSchema, websiteRosterSlots } from "@/lib/team-roster-contract";
 
 const id = z.string().regex(/^\d{17,20}$/);
 const pillarKeys = ["content", "operations", "competitive", "creators", "community", "staff"] as const;
@@ -21,6 +22,7 @@ const teamSchema = z.object({
   id: z.string().uuid(), name: z.string().trim().min(1).max(100), categoryId: id.nullable(),
   status: z.enum(["creating", "active", "deleting"]), roles: z.array(ownedRoleSchema).min(1).max(3),
   pendingChannels: z.array(z.object({ id: z.string().uuid(), name: z.string().min(1).max(100), type: z.union([z.literal(0), z.literal(2)]) }).strict()).max(7),
+  websiteRoster: z.enum(websiteRosterSlots).nullable().optional(), players: teamPlayersSchema.optional(),
 }).strict().refine((team) => new Set(team.roles.map((role) => role.id)).size === team.roles.length);
 const pillarSchema = z.object({
     key: z.enum(pillarKeys),
@@ -43,7 +45,8 @@ const pillarSchema = z.object({
     teams: z.array(teamSchema).max(3).optional(),
 }).strict().refine((pillar) => (!pillar.teams?.length || pillar.key === "competitive")
   && new Set(pillar.teams?.map((team) => team.id)).size === (pillar.teams?.length || 0)
-  && new Set(pillar.teams?.map((team) => team.categoryId).filter(Boolean)).size === (pillar.teams?.filter((team) => team.categoryId).length || 0));
+  && new Set(pillar.teams?.map((team) => team.categoryId).filter(Boolean)).size === (pillar.teams?.filter((team) => team.categoryId).length || 0)
+  && websiteRosterSlots.every((slot) => (pillar.teams || []).filter((team) => team.websiteRoster === slot).length <= 1));
 const welcomeLines = z.array(z.string().trim().max(140).refine((line) =>
   !/[\u0000-\u001f\u007f\u2028\u2029]/.test(line) && line.split("{member}").length === 2 && line.replace("{member}", "").trim().length > 0,
 )).max(20).refine((lines) => new Set(lines).size === lines.length);

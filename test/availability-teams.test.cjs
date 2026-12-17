@@ -13,10 +13,22 @@ function service(initial, conflict = false) {
 test("team groups are stored in the existing management document without losing pillar or channel configuration", async () => {
   const pillars = [{ key: "competitive", leadRoleId: "100000000000000005", teams: [{ name: "Existing competitive team" }], targets: [{ id: "100000000000000010" }] }];
   const f = service({ revision, config: { pillars } });
-  assert.deepEqual(await f.api.getAvailabilityTeams(guildId), { revision, teams: [] });
+  assert.deepEqual(await f.api.getAvailabilityTeams(guildId), { revision, teams: [], managedTeams: [] });
   const result = await f.api.saveAvailabilityTeams(guildId, actorId, revision, [team]);
   assert.equal(result.revision, next); assert.deepEqual(f.state().config.pillars, pillars);
   assert.deepEqual(f.state().config.availabilityTeams, [team]); assert.equal(f.saves[0][3], actorId);
+});
+
+test("active competitive teams are projected by their member role without saving a duplicate group", async () => {
+  const pillars = [{ key: "competitive", teams: [
+    { name: "Conspiracy", status: "active", roles: [{ id: team.roleId }] },
+    { name: "Unfinished roster", status: "creating", roles: [{ id: "100000000000000031" }] },
+  ] }];
+  const f = service({ revision, config: { pillars } });
+  const managedTeams = [{ roleId: team.roleId, name: "Conspiracy" }];
+  assert.deepEqual(await f.api.getAvailabilityTeams(guildId), { revision, teams: [], managedTeams });
+  assert.deepEqual(await f.api.saveAvailabilityTeams(guildId, actorId, revision, [team]), { revision: next, teams: [team], managedTeams });
+  assert.equal(f.state().config.availabilityTeams.length, 1);
 });
 test("stale team edits cannot overwrite another staff member's management changes", async () => {
   const f = service({ revision: next, config: { pillars: [] } });

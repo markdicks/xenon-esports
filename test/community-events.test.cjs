@@ -79,6 +79,35 @@ test("polls and registrations default closed, and unavailable storage never crea
   const event = await broken.publicCommunityEvent(eventId); assert.equal(event.available, false); assert.equal(event.results, null); assert.equal(event.settings.pollOpen, false);
 });
 
+test("the existing Rocket League event uses current planning copy and preserves organiser edits", async () => {
+  const f = fixture(), id = contract.rocketLeagueEventId;
+  const saved = f.data().events.get(id);
+  const legacyName = "Rocket League - December Community Event";
+  Object.assign(saved.settings, {
+    name: legacyName,
+    description: "A Rocket League community activity is being prepared for December. Confirmed details will be published here and in Discord.",
+    organisers: ["Community team"],
+  });
+
+  const event = await f.api.publicCommunityEvent(id);
+  assert.equal(event.available, true);
+  assert.equal(event.settings.name, contract.defaultEvents[id].settings.name);
+  assert.equal(event.settings.description, contract.defaultEvents[id].settings.description);
+  assert.equal(event.settings.startsAt, null);
+  assert.equal(event.settings.registrationOpen, false);
+  assert.deepEqual(event.settings.organisers, ["Community team"]);
+  assert.equal(saved.settings.name, legacyName);
+
+  const adminEvent = (await f.api.adminCommunityEvents()).events.find((entry) => entry.id === id);
+  assert.equal(adminEvent.revision, saved.revision);
+  assert.deepEqual(adminEvent.settings, event.settings);
+
+  const confirmed = { ...adminEvent.settings, name: "Rocket League 3v3", description: "A community 3v3 bracket.",
+    status: "announced", startsAt: "2027-01-23T12:00:00.000Z" };
+  await f.api.configureCommunityEvent(id, adminEvent.revision, confirmed, actorId);
+  assert.deepEqual((await f.api.publicCommunityEvent(id)).settings, confirmed);
+});
+
 test("poll results are recorded counts and retries cannot change or duplicate an existing vote", async (t) => {
   secret(t); const f = fixture();
   await f.api.castCommunityVote("skirmish-2v2", "voter-one", "network-one");
