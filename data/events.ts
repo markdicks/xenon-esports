@@ -15,3 +15,6 @@ export const upcomingEvents: CommunityEvent[] = [
 ];
 
 export const pastEventRecaps: CommunityEvent[] = [];
+
+// The official December event used a separate bracket from the signup and rehearsal brackets.
+export const decemberValorantBracketId = "a79022738914dfcba5bf2d65";

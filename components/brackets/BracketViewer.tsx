@@ -1,8 +1,11 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { PublicBracket } from "@/lib/brackets";
 import type { ResolvedMatch } from "@/lib/bracket-contract";
 import { collaboratorsForEvent } from "@/data/collaborations";
+import { decemberValorantBracketId } from "@/data/events";
+import { valorantEventId } from "@/lib/community-contract";
 import { CollaborationHero } from "@/components/collaborations/CollaborationHero";
 import { AwarenessBadge } from "@/components/collaborations/AwarenessBadge";
 import { usePublishedBracket } from "./usePublishedBracket";
@@ -21,6 +24,9 @@ export function BracketViewer({ id, initial }: { id: string; initial: PublicBrac
   }, [selectedMatch]);
   if (!bracket) return <section className="bracket-unavailable"><p className="collaboration-eyebrow">Unlisted bracket</p><h1>{missing ? "This bracket is not available." : "The bracket is reconnecting."}</h1><p>{missing ? "The organisers may have disabled this viewing link. Ask them for the current link." : "Scores could not be loaded. Please try again shortly."}</p><button type="button" onClick={() => refresh.current()}>Try again</button></section>;
   const partner = collaboratorsForEvent(bracket.eventId)[0], matches = bracket.matches, match = selectedMatch;
+  const eventBracket = bracket.eventId === valorantEventId && !bracket.broadcast?.rehearsal
+    && (bracket.id === decemberValorantBracketId || bracket.state.listOnEventPage);
+  const heading = eventBracket ? "Tournament bracket" : "Unlisted tournament bracket";
   const scheduled = bracket.broadcast?.matchStarts;
   const selectedStart = match && scheduled?.[match.id];
   const lanes = ["upper", ...(bracket.state.format === "single" ? [] : ["lower", "final"])];
@@ -29,10 +35,13 @@ export function BracketViewer({ id, initial }: { id: string; initial: PublicBrac
   const description = <><p className="collaboration-slogan">{formats[bracket.state.format]} · {bracket.state.entrants.length} seeds</p><p className="collaboration-hero-description">Follow every series, the path through each round and the eventual champion. Scores update automatically.</p>{partner && <AwarenessBadge partner={partner} />}</>;
   async function copyLink() { try { await navigator.clipboard.writeText(window.location.href); setCopied(true); } catch { setCopied(false); } }
   return <div className={`bracket-viewer ${partner ? "bracket-collaboration" : ""}`}>
-    {partner ? <CollaborationHero eyebrow="Unlisted tournament bracket / Xenon × PPP" title={bracket.state.name} artwork={partner.artwork} artworkAlt={partner.artworkAlt} logo={partner.logo}>{description}</CollaborationHero>
-      : <header className="bracket-plain-hero"><p className="collaboration-eyebrow">Xenon / Unlisted tournament bracket</p><h1>{bracket.state.name}</h1>{description}</header>}
+    {partner ? <CollaborationHero eyebrow={`${heading} / Xenon × PPP`} title={bracket.state.name} artwork={partner.artwork} artworkAlt={partner.artworkAlt} logo={partner.logo}>{description}</CollaborationHero>
+      : <header className="bracket-plain-hero"><p className="collaboration-eyebrow">Xenon / {heading}</p><h1>{bracket.state.name}</h1>{description}</header>}
     <section className="bracket-content">
-      <div className="bracket-toolbar"><div><span className="bracket-link-label">Unlisted · link access</span><p>Anyone with this link can view. Editing is restricted to event staff.</p></div><div className="bracket-actions"><button onClick={() => refresh.current()} type="button">Refresh scores</button><button onClick={() => { void copyLink(); }} type="button">{copied ? "Link copied" : "Copy viewing link"}</button></div></div>
+      <div className="bracket-toolbar"><div><span className="bracket-link-label">{eventBracket ? "Event bracket" : "Unlisted · link access"}</span><p>Anyone with this link can view. Editing is restricted to event staff.</p></div><div className="bracket-actions">
+        {eventBracket && bracket.champion ? <Link href="/events/valorant" className="collaboration-text-link">View event recap</Link> : null}
+        <button onClick={() => refresh.current()} type="button">Refresh scores</button><button onClick={() => { void copyLink(); }} type="button">{copied ? "Link copied" : "Copy viewing link"}</button>
+      </div></div>
       <div className="bracket-live" role="status"><span className={delayed ? "bracket-dot delayed" : "bracket-dot"} />{delayed ? "Updates are delayed. Showing the last received results." : bracket.checkInPending ? "Provisional bracket · seeds update after check-in" : "Scores refresh automatically"}<span>Updated {time(bracket.updatedAt)} SAST</span></div>
       <div className="bracket-summary"><div><strong>{bracket.state.entrants.filter((name, index) => name && !bracket.state.withdrawnSeeds?.includes(index + 1)).length}<small> / {bracket.state.entrants.length}</small></strong><span>Active seeds</span></div><div><strong>{matches.filter((value) => value.complete && !value.autoAdvance).length}</strong><span>Series completed</span></div><div className="bracket-champion"><span>Champion</span><strong>{bracket.champion?.name || "Still to be decided"}</strong></div></div>
       <nav className="bracket-tabs" aria-label="Bracket rounds"><button type="button" aria-pressed={activeLane === "all"} onClick={() => setLane("all")}>All rounds</button>{lanes.map((value) => <button key={value} type="button" aria-pressed={activeLane === value} onClick={() => setLane(value)}>{labels[value]}</button>)}</nav>
