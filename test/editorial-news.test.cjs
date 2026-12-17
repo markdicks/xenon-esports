@@ -76,7 +76,7 @@ test("Valorant news distinguishes 5v5 signup from 1v1 interest and retains recor
   const { defaultEvents, valorantEventId } = load("lib/community-contract.ts");
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const { ValorantEventActions } = load("components/events/ValorantEventActions.tsx", {
-    "next/link": { default: anchor }, "@/components/ui/Button": { Button: anchor },
+    "next/link": { __esModule: true, default: anchor }, "@/components/ui/Button": { Button: anchor },
   });
   const event = { id: valorantEventId, available: true, settings: { ...defaultEvents[valorantEventId].settings, pollOpen: true, registrationOpen: true },
     results: { total: 13, votes: { "skirmish-2v2": 3, "standard-5v5": 10 } } };

@@ -90,7 +90,7 @@ test("broadcast logos require an exact entrant on an enabled bracket and use a p
   const captain = "111111111111111111";
   const png = await sharp({ create: { width: 12, height: 16, channels: 4, background: "#79ff5280" } }).png().toBuffer();
   let published = true, calls = 0;
-  const route = load("app/api/brackets/[id]/team-logos/[seed]/route.ts", { sharp: { default: sharp }, "@/lib/db": { getDbPool: () => ({
+  const route = load("app/api/brackets/[id]/team-logos/[seed]/route.ts", { "@/lib/db": { getDbPool: () => ({
     async execute(sql, args) {
       calls++;
       assert.match(sql, /b\.published = 1/);
@@ -131,7 +131,7 @@ test("OBS reuses approved logos across signup brackets and handles aliases witho
   const signups = [];
   const logoReads = [];
   let assigned = null, bracketCaptains = null;
-  const logoService = load("lib/obs-team-logo.ts", { sharp: { default: sharp }, "@/lib/db": { getDbPool: () => ({
+  const logoService = load("lib/obs-team-logo.ts", { "@/lib/db": { getDbPool: () => ({
     async execute(sql, args) {
       if (sql.startsWith("SELECT t.id")) return [signups.map((row) => ({ ...row, intake_bracket_id: intake, assigned_captain: assigned, bracket_captains: bracketCaptains }))];
       logoReads.push(args[4]);

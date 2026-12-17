@@ -36,8 +36,8 @@ test("the homepage panel prefers live creators, then the next event, then a publ
   let eventReads = 0;
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const { WhatsOn } = load("components/home/WhatsOn.tsx", {
-    "next/link": { default: anchor }, "@/components/ui/Button": { Button: anchor },
-    "next/image": { default: (props) => createElement("img", props) },
+    "next/link": { __esModule: true, default: anchor }, "@/components/ui/Button": { Button: anchor },
+    "next/image": { __esModule: true, default: (props) => createElement("img", props) },
     "@/lib/twitch-live": { getLiveCreators: async () => streams },
     "@/lib/community-events": { publicCommunityEvent: async () => { eventReads++; return otherEvent; } },
     "@/data/news": { publishedArticle: () => ({ title: "Meet the Team Behind Xenon", slug: "meet-the-team-behind-xenon", summary: "Meet our community leads." }) },

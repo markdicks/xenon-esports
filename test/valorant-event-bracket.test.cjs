@@ -55,7 +55,7 @@ test("the event page redirects during play and renders the recorded overview aft
   const anchor = ({ href, children }) => createElement("a", { href }, children);
   const redirect = (href) => { throw Object.assign(new Error("Redirect"), { href }); };
   const page = (data) => load("app/events/valorant/page.tsx", {
-    "next/link": { default: anchor }, "next/navigation": { redirect }, "@/components/ui/Button": { Button: anchor },
+    "next/link": { __esModule: true, default: anchor }, "next/navigation": { redirect }, "@/components/ui/Button": { Button: anchor },
     "@/components/layout/Navbar": { Navbar: () => null }, "@/components/layout/Footer": { Footer: () => null },
     "@/components/collaborations/CollaborationHero": { CollaborationHero: ({ children }) => children },
     "@/components/collaborations/EventCollaborators": { EventCollaborators: () => null },
