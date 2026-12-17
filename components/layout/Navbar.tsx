@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,7 +24,7 @@ const moreLinks = [
 ];
 
 const desktopLink = "inline-flex min-h-11 items-center border-b-2 border-transparent px-1 text-sm font-semibold text-steel hover:text-white data-[active=true]:border-volt data-[active=true]:text-white";
-const menuLink = "flex min-h-11 items-center rounded-md px-3 text-sm font-semibold text-steel hover:bg-white/10 hover:text-white data-[active=true]:bg-white/10 data-[active=true]:text-volt";
+const menuLink = "flex min-h-11 touch-manipulation items-center rounded-md px-3 text-sm font-semibold text-steel [@media(hover:hover)]:hover:bg-white/10 [@media(hover:hover)]:hover:text-white data-[active=true]:bg-white/10 data-[active=true]:text-volt";
 
 function dismissMenu(event: KeyboardEvent<HTMLDetailsElement>) {
   if (event.key !== "Escape" || !event.currentTarget.open) return;
@@ -39,13 +39,29 @@ function NavMenu({ mobile = false }: { mobile?: boolean }) {
   const links = mobile ? [...primaryLinks, ...moreLinks] : moreLinks;
   const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
+  useEffect(() => {
+    const details = menu.current;
+    if (!details) return;
+
+    function dismissOnOutsideTap(event: PointerEvent) {
+      if (details?.open && event.target instanceof Node && !details.contains(event.target)) {
+        details.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", dismissOnOutsideTap, true);
+    return () => document.removeEventListener("pointerdown", dismissOnOutsideTap, true);
+  }, []);
+
   return (
     <details
       ref={menu}
       className={`group relative ${mobile ? "lg:hidden" : "hidden lg:block"}`}
       onKeyDown={dismissMenu}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+        // Safari can blur the summary without focusing the tapped link before its click.
+        const next = event.relatedTarget;
+        if (next && next !== document.body && !event.currentTarget.contains(next)) event.currentTarget.open = false;
       }}
     >
       <summary
