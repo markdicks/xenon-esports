@@ -3,6 +3,7 @@ import { bracketId, matchId, seriesScoreSchema } from "@/lib/bracket-contract";
 import { authorizeBot, meetingJson, readMeetingJson } from "@/lib/meeting-api";
 import { adoptTournament, createRehearsal, editTournament, listTournaments, tournamentDetail, tournamentHistory } from "@/lib/tournaments";
 import { tournamentScheduleSchema } from "@/lib/tournament-schedule";
+import { captainRankAction, rankAdminSchema, rankCaptainSchema, rankWorkerSchema, tournamentRankAdmin, tournamentRankWorker } from "@/lib/tournament-ranks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,9 @@ const schema = z.discriminatedUnion("action", [
   z.object({ ...tournament, action: z.literal("adopt") }).strict(),
   z.object({ ...tournament, action: z.literal("detail") }).strict(),
   z.object({ ...tournament, action: z.literal("history"), before: z.number().int().positive().safe().nullable() }).strict(),
+  z.object({ ...tournament, action: z.literal("ranks"), rank: rankAdminSchema }).strict(),
+  z.object({ action: z.literal("rank-captain"), rank: rankCaptainSchema }).strict(),
+  z.object({ action: z.literal("rank-worker"), rank: rankWorkerSchema }).strict(),
   z.object({ ...tournament, action: z.literal("overview") }).strict(),
   z.object({ ...tournament, action: z.literal("roles"), accessRoleIds: ids }).strict(),
   z.object({ ...tournament, action: z.literal("entrants"), revision: z.string().uuid(), entrants: z.array(name(80)).min(2).max(256) }).strict(),
@@ -36,6 +40,8 @@ const schema = z.discriminatedUnion("action", [
     score: z.object({ a: z.number().int().min(0).max(99), b: z.number().int().min(0).max(99) }).strict(), confirmReset: z.boolean().default(false) }).strict(),
   z.object({ ...match, action: z.literal("walkover"), revision: resultRevision, winner: z.enum(["a", "b"]).nullable(),
     reason: name(250), confirmReset: z.boolean() }).strict(),
+  z.object({ ...match, action: z.literal("dq-preview"), revision: z.string().uuid(), side: z.enum(["a", "b"]) }).strict(),
+  z.object({ ...match, action: z.literal("disqualify"), revision: z.string().uuid(), side: z.enum(["a", "b"]), reason: name(250) }).strict(),
   z.object({ ...tournament, action: z.literal("schedule"), revision: z.string().uuid(), schedule: tournamentScheduleSchema }).strict(),
   z.object({ ...match, action: z.literal("match-start"), revision: z.string().uuid(), startsAt: z.iso.datetime().nullable() }).strict(),
   z.object({ ...tournament, action: z.literal("broadcast-start"), revision: z.string().uuid(), startsAt: z.iso.datetime().nullable() }).strict(),
@@ -59,6 +65,9 @@ export async function POST(request: Request) {
     if (input.action === "adopt") return meetingJson(await adoptTournament(input, input.id));
     if (input.action === "detail") return meetingJson(await tournamentDetail(input, input.id));
     if (input.action === "history") return meetingJson(await tournamentHistory(input, input.id, input.before));
+    if (input.action === "ranks") return meetingJson(await tournamentRankAdmin(input, input.id, input.rank));
+    if (input.action === "rank-captain") return meetingJson(await captainRankAction(input.rank));
+    if (input.action === "rank-worker") return meetingJson(await tournamentRankWorker(input.rank));
     if (input.action === "roles") return meetingJson(await editTournament(input, input.id, { action: "roles", roleIds: input.accessRoleIds }));
     return meetingJson(await editTournament(input, input.id, input));
   } catch (error) {

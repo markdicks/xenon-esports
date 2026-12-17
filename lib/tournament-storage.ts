@@ -8,6 +8,7 @@ import { publicCommunityEvent } from "@/lib/community-events";
 import { vetoMaps, vetoSummary, type TournamentBroadcast, type VetoMatch } from "@/lib/tournament-veto";
 import { buildTournamentSchedule, defaultTournamentSchedule, tournamentCountdowns, upcomingTournamentSlots, type TournamentScheduleConfig } from "@/lib/tournament-schedule";
 import { canShowIntermissionMatch, intermissionBracket, otherIntermissionStream, streamTeam, type IntermissionAssignments, type IntermissionDetails, type IntermissionMatchup, type IntermissionResult, type IntermissionStream, type IntermissionView } from "@/lib/stream-intermission";
+import type { RankWorkflow } from "@/lib/tournament-ranks";
 
 export type TournamentSettings = {
   rehearsal: boolean; roles: string[]; captains: Record<string, string>;
@@ -16,6 +17,7 @@ export type TournamentSettings = {
   matchStarts?: Record<string, string>;
   broadcastStart?: string;
   intermissionMatches?: IntermissionAssignments;
+  rank?: RankWorkflow;
 };
 
 let initialization: Promise<void> | undefined;

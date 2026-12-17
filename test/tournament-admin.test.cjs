@@ -20,6 +20,8 @@ function environment() {
     if (sql.startsWith("SELECT bracket_id FROM")) return [[]];
     if (sql.startsWith("SELECT b.id FROM")) return [[...brackets.values()].filter((row) => row.guild_id === a && row.request_id === b && settings.has(row.id))];
     if (sql.startsWith("SELECT b.id, b.state")) return [[...brackets.values()].filter((row) => row.guild_id === a && row.event_id === b).map((row) => ({ ...row, settings: settings.get(row.id) }))];
+    if (sql.startsWith("SELECT b.id, a.settings")) return [[...brackets.values()].filter((row) => row.guild_id === b && row.event_id === a && settings.get(row.id)?.rank)
+      .map((row) => ({ id: row.id, settings: structuredClone(settings.get(row.id)) }))];
     if (sql.startsWith("SELECT b.state, a.settings")) {
       const row = brackets.get(a);
       return [row?.published && settings.has(a) ? [{ state: structuredClone(row.state), settings: structuredClone(settings.get(a)) }] : []];
@@ -42,8 +44,72 @@ function environment() {
     startsAt: "2026-12-11T16:15:00.000Z", tournament: { lastDayStartsAt: "2026-12-12T14:30:00.000Z" },
   } }) }, "@/lib/brackets": { ensureBracketTables: async () => {},
     async auditBracket(_c, bracket_id, actor, operation, _before, new_state) { audit.push({ id: audit.length + 1, bracket_id, actor_id: actor.actorId, actor_name: actor.actorName, operation, new_state, created_at: new Date() }); } } };
-  return { service: load("lib/tournaments.ts", overrides), storage: load("lib/tournament-storage.ts", overrides), brackets, settings, audit, liveId };
+  const samples = load("lib/valorant-rank.ts");
+  const ranks = load("lib/tournament-ranks.ts", { ...overrides, "@/lib/valorant-rank": { ...samples,
+    lookupValorantRank: async (tag) => samples.parseValorantRank(tag.startsWith("High") ? "Radiant : 600 RR [10]"
+      : tag.startsWith("Low") ? "Silver 2 : 50 RR [-12]" : "Gold 1 : 50 RR [20]", new Date(Date.now()).toISOString()) } });
+  return { service: load("lib/tournaments.ts", overrides), storage: load("lib/tournament-storage.ts", overrides), brackets, settings, audit, liveId, ranks };
 }
+
+test("a seeded match needs admin authorization before rank DMs and both captains before the veto", async (t) => {
+  const token = process.env.WEBSITE_BOT_TOKEN;
+  process.env.WEBSITE_BOT_TOKEN = "test-rank-links-only";
+  t.after(() => { if (token === undefined) delete process.env.WEBSITE_BOT_TOKEN; else process.env.WEBSITE_BOT_TOKEN = token; });
+  const { service, ranks, liveId, audit } = environment();
+  await service.adoptTournament(owner, liveId);
+  const tourney = await service.tournamentDetail(owner, liveId);
+  const matchId = "u1m1";
+  const scheduled = [...tourney.schedule.friday, ...tourney.schedule.saturday].find((slot) => slot.matchId === matchId);
+  assert.ok(scheduled?.start);
+  const start = Date.parse(scheduled.start);
+  let now = start - 3 * 60 * 60_000;
+  t.mock.method(Date, "now", () => now);
+  const admin = (input) => ranks.tournamentRankAdmin(owner, liveId, input);
+  const worker = (input) => ranks.tournamentRankWorker({ id: liveId, guildId, ...input });
+  const match = tourney.matches.find((row) => row.id === matchId);
+  const names = [match.teamA.name, match.teamB.name], captains = ["555555555555555551", "555555555555555552"];
+  const rosters = names.map((name) => Array.from({ length: 5 }, (_, index) => `${name}Player${index + 1}#VLR`));
+  for (const [side, team] of names.entries()) {
+    await service.editTournament(owner, liveId, { action: "captain", team, captainId: captains[side] });
+    const prior = (await admin({ op: "read" })).teams.find(({ name }) => name === team);
+    await admin({ op: "roster", team, revision: prior.revision, players: rosters[side], substitute: null });
+    await admin({ op: "refresh", team });
+  }
+  await assert.rejects(ranks.tournamentRankAdmin(keepOut, liveId, { op: "read" }), { status: 404 });
+  await admin({ op: "automation", enabled: true });
+  assert.deepEqual((await worker({ op: "tick" })).jobs, []);
+  now = start - 119 * 60_000;
+  await admin({ op: "automation", enabled: false });
+  assert.deepEqual((await worker({ op: "tick" })).jobs, []);
+  await admin({ op: "automation", enabled: true });
+  const first = (await worker({ op: "tick" })).jobs;
+  assert.equal(first.length, 2);
+  assert.equal(first[0].kind, "review");
+  assert.deepEqual(first.map(({ to }) => to), captains);
+  assert.deepEqual((await worker({ op: "tick" })).jobs, []);
+  const respond = (generation, side, change = {}) => ranks.captainRankAction({ id: liveId, guildId, matchId, generation, captainId: captains[side],
+    choice: "accept", ...change });
+  await assert.rejects(respond(first[0].generation, 0, { captainId: keepOut.actorId }), { status: 403 });
+  await assert.rejects(respond(first[0].generation, 0, { choice: "swap", out: rosters[0][0], in: "HighPlayer#VLR" }), /above the opposing/);
+  await respond(first[0].generation, 1);
+  await respond(first[0].generation, 0, { choice: "swap", out: rosters[0][0], in: "LowPlayer#VLR" });
+  await assert.rejects(respond(first[0].generation, 1), { status: 409 });
+  const updated = (await worker({ op: "tick" })).jobs;
+  assert.equal(updated.length, 2);
+  assert.equal(updated[0].players[0].id, "LowPlayer#VLR");
+  await respond(updated[0].generation, 0);
+  await respond(updated[0].generation, 1);
+  const confirmed = (await worker({ op: "tick" })).jobs;
+  assert.deepEqual(confirmed.map(({ kind }) => kind), ["accepted", "accepted"]);
+  for (const job of confirmed) await worker({ op: "receipt", matchId, generation: job.generation, side: job.side, kind: job.kind });
+  now = start - 31 * 60_000;
+  assert.deepEqual((await worker({ op: "tick" })).jobs, []);
+  now = start - 30 * 60_000;
+  const vetoes = (await worker({ op: "tick" })).jobs;
+  assert.deepEqual(vetoes.map(({ kind }) => kind), ["veto", "veto"]);
+  assert.notEqual(vetoes[0].token, vetoes[1].token);
+  assert.ok(audit.some(({ operation }) => operation === "captain_rank_swap"));
+});
 
 test("tournament conversion preserves walkovers, active captain links and published access", async (t) => {
   const previous = process.env.WEBSITE_BOT_TOKEN;

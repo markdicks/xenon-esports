@@ -17,7 +17,7 @@ export const matchId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/);
 export const seriesScoreSchema = z.object({ a: z.number().int().min(0).max(5).nullable(), b: z.number().int().min(0).max(5).nullable() }).strict();
 export type SeriesScore = z.infer<typeof seriesScoreSchema>;
 const checkInSeedingSchema = z.object({ seedOrder: z.array(text(80).min(1)), finalizedAt: z.iso.datetime().optional(), locked: z.literal(true).optional() }).strict();
-export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; walkovers?: Record<string, "a" | "b">; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[]; tournamentAdmin?: true;
+export type BracketState = BracketConfig & { scores: Record<string, SeriesScore>; walkovers?: Record<string, "a" | "b">; acceptingTeams?: boolean; listOnEventPage?: boolean; withdrawnSeeds?: number[]; disqualifiedSeeds?: number[]; tournamentAdmin?: true;
   intakeClosedManually?: boolean; checkInSeeding?: z.infer<typeof checkInSeedingSchema> };
 
 export function requireFinalCheckInSeeds(state: BracketState) {
@@ -98,7 +98,8 @@ export function bracketMatches(config: BracketConfig): MatchDefinition[] {
 }
 export function resolveBracket(state: BracketState) {
   const definitions = bracketMatches(state), resolved = new Map<string, ResolvedMatch>();
-  const withdrawn = new Set(state.withdrawnSeeds);
+  const disqualified = new Set(state.disqualifiedSeeds);
+  const withdrawn = new Set([...(state.withdrawnSeeds ?? []), ...disqualified]);
   const source = (value: Source) => {
     if ("seed" in value) {
       const name = state.entrants[value.seed - 1];
@@ -125,7 +126,9 @@ export function resolveBracket(state: BracketState) {
     const winner = walkover ? (walkover === "a" ? teamA : teamB) : autoAdvance ? teamA || teamB : scored ? (score.a === need ? a.team : b.team) : null;
     const loser = walkover ? (walkover === "a" ? teamB : teamA) : scored ? (score.a === need ? b.team : a.team) : null;
     resolved.set(definition.id, { ...definition, needed, ready, autoAdvance, withdrawal: withdrawnA || withdrawnB, complete: autoAdvance || scored, teamA, teamB,
-      sourceA: withdrawnA ? "Withdrawn" : a.label, sourceB: withdrawnB ? "Withdrawn" : b.label, score, winner, loser, ...(walkover ? { walkover } : {}) });
+      sourceA: withdrawnA ? (disqualified.has(a.team!.seed) ? "Disqualified" : "Withdrawn") : a.label,
+      sourceB: withdrawnB ? (disqualified.has(b.team!.seed) ? "Disqualified" : "Withdrawn") : b.label,
+      score, winner, loser, ...(walkover ? { walkover } : {}) });
   }
   const matches = Array.from(resolved.values()), gf = resolved.get("gf"), reset = resolved.get("gr");
   const champion = state.format === "single" ? matches.at(-1)!.winner
@@ -140,10 +143,14 @@ export const bracketStateSchema = baseConfig.extend({
   checkInSeeding: checkInSeedingSchema.optional(),
   tournamentAdmin: z.literal(true).optional(),
   withdrawnSeeds: z.array(z.number().int().positive()).optional(),
+  disqualifiedSeeds: z.array(z.number().int().positive()).optional(),
 }).superRefine((state, ctx) => {
   validateEntrants(state, ctx);
   if (state.withdrawnSeeds?.some((seed) => !state.entrants[seed - 1])) {
     ctx.addIssue({ code: "custom", message: "A withdrawn seed must belong to a registered team.", path: ["withdrawnSeeds"] });
+  }
+  if (state.disqualifiedSeeds?.some((seed) => !state.entrants[seed - 1])) {
+    ctx.addIssue({ code: "custom", message: "A disqualified seed must belong to the bracket.", path: ["disqualifiedSeeds"] });
   }
   if (state.acceptingTeams === undefined ? state.entrants.length > 32 : state.format === "rsc-six") {
     ctx.addIssue({ code: "custom", message: "Invalid bracket format or seed count.", path: ["entrants"] });
@@ -218,4 +225,43 @@ export function withdrawBracketSeed(state: BracketState, seed: number) {
   next.withdrawnSeeds = Array.from(new Set([...(next.withdrawnSeeds ?? []), seed]));
   clearChangedMatchResults(resolveBracket(state).matches, next, cleared);
   return { state: bracketStateSchema.parse(next), cleared };
+}
+
+export function disqualifyBracketTeam(state: BracketState, matchId: string, side: "a" | "b") {
+  const before = resolveBracket(state).matches;
+  const target = before.find((match) => match.id === matchId && match.needed && match.ready);
+  const team = side === "a" ? target?.teamA : target?.teamB;
+  const unavailable = new Set([...(state.withdrawnSeeds ?? []), ...(state.disqualifiedSeeds ?? [])]);
+  const reject = (message: string): never => { throw Object.assign(new Error(message), { status: 409 }); };
+  if (!target || !team || unavailable.has(team.seed)) return reject("Choose an eligible team in this match.");
+  const earlier = new Map(before.slice(0, before.indexOf(target)).map((match) => [match.id, match]));
+  let source = target[side];
+  let feeder: ResolvedMatch | undefined;
+  // Follow the disqualified team's winning path through a bye or another automatic advance.
+  while ("winner" in source) {
+    const match = earlier.get(source.winner);
+    if (!match?.complete || match.winner?.seed !== team.seed) break;
+    if (match.loser) { feeder = match; break; }
+    source = match.teamA?.seed === team.seed ? match.a : match.b;
+  }
+  const replacement = feeder?.loser;
+  if (!feeder || !replacement || unavailable.has(replacement.seed)) return reject("This team has no eligible previous-round opponent on this path. Use a walkover if a team should advance without a replacement.");
+
+  const next = structuredClone(state), cleared: string[] = [];
+  next.withdrawnSeeds = [...(next.withdrawnSeeds ?? []), team.seed];
+  next.disqualifiedSeeds = [...(next.disqualifiedSeeds ?? []), team.seed];
+  for (const id of [feeder.id, target.id]) {
+    if (next.scores[id] || next.walkovers?.[id]) cleared.push(id);
+    delete next.scores[id];
+    if (next.walkovers) delete next.walkovers[id];
+  }
+  clearChangedMatchResults(before, next, cleared);
+  const after = resolveBracket(next).matches;
+  const updated = after.find((match) => match.id === matchId);
+  if ((side === "a" ? updated?.teamA : updated?.teamB)?.seed !== replacement.seed) {
+    return reject("The replacement cannot take this slot without resolving an earlier matchup first.");
+  }
+  const identity = (match: ResolvedMatch) => JSON.stringify([match.needed, match.ready, match.teamA?.seed, match.teamB?.seed]);
+  const reset = before.filter((match, index) => cleared.includes(match.id) || identity(match) !== identity(after[index])).map(({ id }) => id);
+  return { state: bracketStateSchema.parse(next), team: team.name, replacement: replacement.name, feeder: feeder.id, cleared, reset };
 }

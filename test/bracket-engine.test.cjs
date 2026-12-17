@@ -1,6 +1,6 @@
 const test = require("node:test"), assert = require("node:assert/strict");
 const load = require("./load-typescript.cjs");
-const { bracketConfigSchema, bracketStateSchema, bracketMatches, resolveBracket, applyBracketScore, withdrawBracketSeed } = load("lib/bracket-contract.ts");
+const { bracketConfigSchema, bracketStateSchema, bracketMatches, resolveBracket, applyBracketScore, disqualifyBracketTeam, withdrawBracketSeed } = load("lib/bracket-contract.ts");
 function config(format = "single", count = 8) { return { name: "TEST bracket", format, entrants: Array.from({ length: count }, (_, i) => `TEST team ${i + 1}`), roundBestOf: 3, finalBestOf: 5 }; }
 const state = (format, count) => ({ ...config(format, count), scores: {} });
 function simulate(initial, pick) {
@@ -92,6 +92,23 @@ test("a withdrawal preserves played series and clears only the unfinished series
   const correction = applyBracketScore(result.state, "u1m1", { a: null, b: null });
   assert.equal(resolveBracket(correction.state).matches[0].winner.name, "Delta");
   assert.deepEqual(correction.state.scores, { u1m2: { a: 1, b: 0 } });
+});
+
+test("disqualification reinstates the last opponent and clears the affected series and downstream scores", () => {
+  for (const format of ["single", "double"]) {
+    const original = simulate(state(format, 8), () => true).s;
+    const result = disqualifyBracketTeam(original, "u2m1", "a");
+    assert.equal(result.team, "TEST team 1");
+    assert.equal(result.replacement, "TEST team 8");
+    assert.deepEqual(result.state.disqualifiedSeeds, [1]);
+    assert.ok(result.cleared.includes("u2m1"));
+    assert.deepEqual(result.state.scores.u2m2, original.scores.u2m2);
+    const updated = resolveBracket(result.state);
+    assert.equal(updated.matches.find(({ id }) => id === "u2m1").teamA.name, result.replacement);
+    assert.equal(updated.champion, null);
+    assert.ok(updated.matches.every(({ teamA, teamB }) => !teamA || !teamB || teamA.seed !== teamB.seed));
+    assert.throws(() => disqualifyBracketTeam(original, "u1m1", "a"), /no eligible previous-round opponent/);
+  }
 });
 
 test("a lower finalist advances by walkover without forcing a grand-final reset", () => {
