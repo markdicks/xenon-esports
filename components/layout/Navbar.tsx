@@ -9,6 +9,7 @@ import { DISCORD_INVITE_URL } from "@/lib/public-links";
 
 const primaryLinks = [
   { href: "/about", label: "About" },
+  { href: "/teams", label: "Teams" },
   { href: "/events", label: "Events" },
   { href: "/updates", label: "News" },
   { href: "/contact", label: "Contact" },

@@ -139,6 +139,26 @@ test("player cards require unique Discord IDs, matching social platforms and a f
   assert.equal(managementSchema.safeParse(saved).success, false);
 });
 
+test("coach profiles use unique Discord IDs and the same square WebP validation as players", async () => {
+  const sharp = require("sharp");
+  const { managementSchema } = loadTypeScript("lib/discord-management.ts");
+  const { validTeamRosterImages } = loadTypeScript("lib/team-roster-images.ts");
+  const saved = structuredClone(config);
+  const photo = (width, height) => sharp({ create: { width, height, channels: 3, background: "#4fffd8" } }).webp().toBuffer();
+  const profile = { discordId: "100000000000000001", bio: "Coach introduction", avatar: (await photo(256, 256)).toString("base64"), socials: [] };
+  saved.pillars[2].coachProfiles = [profile];
+  assert.equal(managementSchema.safeParse(saved).success, true);
+  assert.equal(await validTeamRosterImages(saved), true);
+  profile.avatar = (await photo(256, 128)).toString("base64");
+  assert.equal(await validTeamRosterImages(saved), false);
+  profile.avatar = null;
+  saved.pillars[2].coachProfiles.push(profile);
+  assert.equal(managementSchema.safeParse(saved).success, false);
+  saved.pillars[2].coachProfiles.pop();
+  saved.pillars[0].coachProfiles = [profile];
+  assert.equal(managementSchema.safeParse(saved).success, false);
+});
+
 test("lead permission ownership defaults safely for old records and validates supported baseline flags", async () => {
   const management = loadTypeScript("lib/discord-management.ts", { "@/lib/db": { getDbPool: () => { throw new Error("Unexpected DB access"); } } });
   const legacy = structuredClone(config);

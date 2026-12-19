@@ -2,8 +2,9 @@ import sharp from "sharp";
 import type { ManagementConfig } from "@/lib/discord-management";
 
 export async function validTeamRosterImages(config: ManagementConfig) {
-  const avatars = config.pillars.flatMap(({ teams }) => (teams || []).flatMap(({ players }) =>
-    (players || []).flatMap(({ avatar }) => avatar ? [avatar] : [])));
+  const avatars = config.pillars.flatMap(({ teams, coachProfiles }) => [
+    ...(teams || []).flatMap(({ players }) => players || []), ...(coachProfiles || []),
+  ].flatMap(({ avatar }) => avatar ? [avatar] : []));
   for (const avatar of new Set(avatars)) {
     try {
       const bytes = Buffer.from(avatar, "base64");

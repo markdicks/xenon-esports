@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 import { getDbPool } from "@/lib/db";
 import { availabilityTeamsSchema } from "@/lib/availability-contract";
-import { competitiveTeamLimit, teamPlayersSchema, teamStaffRolesSchema, websiteRosterSlots } from "@/lib/team-roster-contract";
+import { coachProfilesSchema, competitiveTeamLimit, teamPlayersSchema, teamStaffRolesSchema, websiteRosterSlots } from "@/lib/team-roster-contract";
 
 const id = z.string().regex(/^\d{17,20}$/);
 const pillarKeys = ["content", "operations", "competitive", "creators", "community", "staff"] as const;
@@ -45,7 +45,8 @@ const pillarSchema = z.object({
     leadAccessPending: z.boolean().default(false),
     teams: z.array(teamSchema).max(competitiveTeamLimit).optional(),
     staffRoles: teamStaffRolesSchema.optional(),
-}).strict().refine((pillar) => ((!pillar.teams?.length && !pillar.staffRoles) || pillar.key === "competitive")
+    coachProfiles: coachProfilesSchema.optional(),
+}).strict().refine((pillar) => ((!pillar.teams?.length && !pillar.staffRoles && !pillar.coachProfiles) || pillar.key === "competitive")
   && new Set(pillar.teams?.map((team) => team.id)).size === (pillar.teams?.length || 0)
   && new Set(pillar.teams?.map((team) => team.categoryId).filter(Boolean)).size === (pillar.teams?.filter((team) => team.categoryId).length || 0)
   && websiteRosterSlots.every((slot) => (pillar.teams || []).filter((team) => team.websiteRoster === slot).length <= 1));

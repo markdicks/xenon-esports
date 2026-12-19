@@ -9,6 +9,7 @@ export function Footer() {
           <p className="mt-2">Competitive players, creators and a community built around games.</p>
         </div>
         <nav aria-label="More Xenon pages" className="flex flex-wrap gap-x-5 gap-y-2">
+          <Link className="transition hover:text-white" href="/teams">Teams</Link>
           <a className="transition hover:text-white" href="/leadership">Leadership</a>
           <a className="transition hover:text-white" href="/roadmap">Roadmap</a>
           <Link className="transition hover:text-white" href="/collaborations">Collaborations</Link>

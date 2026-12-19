@@ -85,3 +85,57 @@ test("linked team staff display Discord nicknames and keep player data when the 
   assert.equal(roster.staff[0].name, "Discord names temporarily unavailable");
   assert.equal(roster.players[0].name, "Laxiinho");
 });
+
+test("a shared coach uses a single public profile and links to both current rosters", async (t) => {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const guildId = "100000000000000001", coachId = "100000000000000002", formerId = "100000000000000003";
+  const previous = { DISCORD_BOT_URL: process.env.DISCORD_BOT_URL, WEBSITE_BOT_TOKEN: process.env.WEBSITE_BOT_TOKEN };
+  process.env.DISCORD_BOT_URL = "https://bot.example";
+  process.env.WEBSITE_BOT_TOKEN = "staff-preview-test";
+  t.after(() => { for (const [key, value] of Object.entries(previous)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  } });
+  const member = { id: coachId, name: "Shared coach XE" };
+  t.mock.method(global, "fetch", async () => Response.json({ guildId, rosters: {
+    "main-roster": { coaches: [member.name], managers: [], coachMembers: [member] },
+    "valorant-roster": { coaches: [member.name], managers: [], coachMembers: [member] },
+  } }));
+  const { getTeamRosters } = load("app/teams/rosters.ts", {
+    "./_assets/laxiinho.png": { default: null },
+    "@/lib/discord-roster": {},
+    "@/lib/discord-management": { getManagementConfig: async () => ({ config: { pillars: [{
+      key: "competitive",
+      staffRoles: { coaches: ["100000000000000004"], managers: [] },
+      coachProfiles: [
+        { discordId: coachId, bio: "Helps both rosters prepare.", avatar: "YQ==", socials: [{ platform: "twitch", url: "https://www.twitch.tv/coach" }] },
+        { discordId: formerId, bio: "Former coach details", avatar: null, socials: [] },
+      ],
+      teams: [
+        { websiteRoster: "main-roster", status: "active", name: "Conspiracy", players: [{ name: "Player One", avatar: "YQ==", socials: [] }] },
+        { websiteRoster: "valorant-roster", status: "active", name: "VALORANT Alpha", players: [] },
+      ],
+    }] } }) },
+  });
+  const rosters = await getTeamRosters(guildId);
+  const coach = rosters[0].coaches[0];
+  assert.equal(coach.id, rosters.at(-1).coaches[0].id);
+  assert.equal(coach.name, member.name);
+  assert.equal(coach.bio, "Helps both rosters prepare.");
+  assert.ok(!JSON.stringify(rosters).includes(coachId));
+  assert.ok(!JSON.stringify(rosters).includes("Former coach details"));
+  const view = load("app/teams/teams-view.tsx", {
+    "./teams.css": {},
+    "next/image": { __esModule: true, default: ({ src, alt, className }) => React.createElement("img", { src, alt, className }) },
+    "next/link": { __esModule: true, default: ({ children }) => React.createElement("span", null, children) },
+    "@/components/layout/Navbar": { Navbar: () => null },
+    "@/components/layout/Footer": { Footer: () => null },
+    "@/components/layout/PageIntro": { PageIntro: () => null },
+  });
+  const html = renderToStaticMarkup(React.createElement(view.TeamsView, { rosters }));
+  assert.equal(html.split(`id="coach-${coach.id}"`).length - 1, 1);
+  assert.equal(html.split(`href="#coach-${coach.id}"`).length - 1, 2);
+  assert.equal(html.split('class="team-profile-backdrop"').length - 1, 2);
+  assert.match(html, /Teams coached by Shared coach XE/);
+});

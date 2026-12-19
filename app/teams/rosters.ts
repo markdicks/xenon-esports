@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import type { StaticImageData } from "next/image";
+import { unstable_cache } from "next/cache";
 import { getManagementConfig } from "@/lib/discord-management";
 import { getWebsiteRoster } from "@/lib/discord-roster";
 import { teamStaffDirectorySchema, teamStaffPositions, type websiteRosterSlots } from "@/lib/team-roster-contract";
@@ -7,11 +9,16 @@ import laxiinhoAvatar from "./_assets/laxiinho.png";
 const platformNames = { youtube: "YouTube", twitch: "Twitch", tiktok: "TikTok", instagram: "Instagram" } as const;
 const staffTitles = { coaches: "Coach", managers: "Team manager" } as const;
 
-type TeamPlayer = {
+export type TeamPlayer = {
   name: string;
   role?: string;
   avatar?: StaticImageData | string;
   socials?: readonly { platform: typeof platformNames[keyof typeof platformNames]; url: string }[];
+};
+
+export type TeamCoach = Omit<TeamPlayer, "role"> & {
+  id: string;
+  bio?: string;
 };
 
 export type TeamRoster = {
@@ -20,6 +27,7 @@ export type TeamRoster = {
   description?: string;
   players: readonly TeamPlayer[];
   staff: readonly { role: string; name?: string }[];
+  coaches?: readonly TeamCoach[];
 };
 
 const rocketLeagueRosters: readonly TeamRoster[] = [
@@ -70,6 +78,8 @@ async function getDiscordTeamStaff(guildId: string) {
   }
 }
 
+const getCachedDiscordTeamStaff = unstable_cache(getDiscordTeamStaff, ["xenon-competitive-staff-v2"], { revalidate: 60 });
+
 export async function getTeamRosters(previewGuildId?: string): Promise<readonly TeamRoster[]> {
   try {
     const configuredGuild = process.env.DISCORD_GUILD_ID;
@@ -82,7 +92,23 @@ export async function getTeamRosters(previewGuildId?: string): Promise<readonly 
     const linkedPositions = (team: typeof teams[number]) =>
       teamStaffPositions.filter((position) => shared?.[position].length || team.staffRoles?.[position].length);
     const needsDiscordStaff = teams.some((team) => team.status === "active" && team.websiteRoster && linkedPositions(team).length);
-    const staffDirectory = needsDiscordStaff ? await getDiscordTeamStaff(guildId) : null;
+    const staffDirectory = needsDiscordStaff
+      ? await (previewGuildId ? getDiscordTeamStaff(guildId) : getCachedDiscordTeamStaff(guildId)) : null;
+    const coachProfiles = new Map((competitive?.coachProfiles || []).map((profile) => [profile.discordId, profile]));
+    const displayCoaches = (team: typeof teams[number]): TeamCoach[] => {
+      if (team.status !== "active" || !team.websiteRoster || !linkedPositions(team).includes("coaches")) return [];
+      return (staffDirectory?.[team.websiteRoster]?.coachMembers || []).map(({ id, name }) => {
+        const profile = coachProfiles.get(id);
+        return {
+          // A stable website anchor without exposing the coach's Discord account ID.
+          id: createHash("sha256").update(`xenon-coach:${id}`).digest("hex").slice(0, 20),
+          name,
+          bio: profile?.bio || undefined,
+          avatar: profile?.avatar ? `data:image/webp;base64,${profile.avatar}` : undefined,
+          socials: profile?.socials.map(({ platform, url }) => ({ platform: platformNames[platform], url })),
+        };
+      });
+    };
     const displayStaff = (team: typeof teams[number], fallback: TeamRoster["staff"] = []): TeamRoster["staff"] => {
       if (team.status !== "active" || !team.websiteRoster) return [];
       if (!shared && !team.staffRoles) return fallback;
@@ -100,10 +126,10 @@ export async function getTeamRosters(previewGuildId?: string): Promise<readonly 
       }));
     const rosters = rocketLeagueRosters.map((roster) => {
       const team = teams.find(({ websiteRoster }) => websiteRoster === roster.id);
-      return team ? { ...roster, name: team.name, players: displayPlayers(team), staff: displayStaff(team, roster.staff) } : roster;
+      return team ? { ...roster, name: team.name, players: displayPlayers(team), staff: displayStaff(team, roster.staff), coaches: displayCoaches(team) } : roster;
     });
     const valorant = teams.find(({ websiteRoster, status }) => websiteRoster === "valorant-roster" && status === "active");
-    if (valorant) rosters.push({ id: "valorant-roster", name: valorant.name, players: displayPlayers(valorant), staff: displayStaff(valorant) });
+    if (valorant) rosters.push({ id: "valorant-roster", name: valorant.name, players: displayPlayers(valorant), staff: displayStaff(valorant), coaches: displayCoaches(valorant) });
     return rosters;
   } catch (error) {
     if (previewGuildId) throw error;
